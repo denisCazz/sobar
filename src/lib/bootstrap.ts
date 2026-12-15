@@ -1,0 +1,96 @@
+import crypto from "crypto";
+import { hashPassword } from "./auth";
+import { query } from "./db";
+
+const globalForBoot = globalThis as unknown as { sobarReady?: Promise<void> };
+
+// Two fixed accounts, whose passwords always follow the environment:
+// change the variable and restart to reset one.
+const ACCOUNTS = [
+  { username: "admin", nome: "Amministrazione", ruolo: "admin", env: "ADMIN_PASSWORD" },
+  { username: "operatore", nome: "Operatore impianto", ruolo: "operatore", env: "OPERATORE_PASSWORD" },
+] as const;
+
+async function setup() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS utenti (
+      id SERIAL PRIMARY KEY,
+      username TEXT UNIQUE NOT NULL,
+      nome TEXT NOT NULL,
+      ruolo TEXT NOT NULL CHECK (ruolo IN ('admin', 'operatore')),
+      password_hash TEXT NOT NULL,
+      password_env TEXT
+    );
+    CREATE TABLE IF NOT EXISTS carichi (
+      id SERIAL PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      materiale TEXT NOT NULL,
+      fuori_elenco BOOLEAN NOT NULL DEFAULT false,
+      quantita NUMERIC(12, 3) NOT NULL CHECK (quantita > 0),
+      unita TEXT NOT NULL,
+      utente_id INTEGER REFERENCES utenti(id) ON DELETE SET NULL,
+      utente_nome TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS carichi_created_at_idx ON carichi (created_at DESC);
+    -- Stock movements other than loads: arrivals (always positive) and inventory
+    -- adjustments (signed). Stock = arrivals + adjustments - loads, per material and unit.
+    CREATE TABLE IF NOT EXISTS movimenti (
+      id SERIAL PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      data DATE NOT NULL DEFAULT ((now() AT TIME ZONE 'Europe/Rome')::date),
+      tipo TEXT NOT NULL CHECK (tipo IN ('arrivo', 'rettifica')),
+      materiale TEXT NOT NULL,
+      fuori_elenco BOOLEAN NOT NULL DEFAULT false,
+      quantita NUMERIC(12, 3) NOT NULL,
+      unita TEXT NOT NULL,
+      fornitore TEXT,
+      documento TEXT,
+      nota TEXT,
+      utente_nome TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS movimenti_data_idx ON movimenti (data DESC, id DESC);
+    -- Optional minimum stock per material: below it the stock is flagged.
+    CREATE TABLE IF NOT EXISTS scorte_minime (
+      materiale TEXT NOT NULL,
+      unita TEXT NOT NULL,
+      minimo NUMERIC(12, 3) NOT NULL,
+      PRIMARY KEY (materiale, unita)
+    );
+  `);
+
+  for (const account of ACCOUNTS) {
+    const password = process.env[account.env];
+    if (!password) throw new Error(`${account.env} mancante`);
+    const existing = await query<{ password_env: string | null }>(
+      `SELECT password_env FROM utenti WHERE username = $1`,
+      [account.username]
+    );
+    // Rehash only when the variable changed, so a restart does not rewrite every hash.
+    const fingerprint = fingerprintOf(password);
+    if (existing.rows[0]?.password_env === fingerprint) continue;
+    await query(
+      `INSERT INTO utenti (username, nome, ruolo, password_hash, password_env)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (username) DO UPDATE
+       SET ruolo = EXCLUDED.ruolo, password_hash = EXCLUDED.password_hash, password_env = EXCLUDED.password_env`,
+      [account.username, account.nome, account.ruolo, hashPassword(password), fingerprint]
+    );
+  }
+}
+
+function fingerprintOf(password: string) {
+  return crypto
+    .createHmac("sha256", process.env.AUTH_SECRET || "")
+    .update(password)
+    .digest("hex");
+}
+
+export function ensureReady() {
+  if (!globalForBoot.sobarReady) {
+    globalForBoot.sobarReady = setup().catch((error) => {
+      globalForBoot.sobarReady = undefined;
+      throw error;
+    });
+  }
+  return globalForBoot.sobarReady;
+}

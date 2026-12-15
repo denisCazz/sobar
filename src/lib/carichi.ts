@@ -1,0 +1,133 @@
+import { ensureReady } from "./bootstrap";
+import { query } from "./db";
+import { MATERIALI } from "./materiali";
+
+export type Carico = {
+  id: number;
+  created_at: string;
+  materiale: string;
+  fuori_elenco: boolean;
+  quantita: number;
+  unita: string;
+  utente_nome: string;
+  utente_id: number | null;
+};
+
+export type Filtri = {
+  dal: string | null;
+  al: string | null;
+  materiale: string | null;
+  operatore: string | null;
+};
+
+const COLUMNS = `id, created_at, materiale, fuori_elenco, quantita::float8 AS quantita, unita, utente_nome, utente_id`;
+
+// Days are counted in Italian time, whatever the server's timezone.
+const DAY = `(created_at AT TIME ZONE 'Europe/Rome')::date`;
+
+function where(filtri: Filtri) {
+  const parts: string[] = [];
+  const params: unknown[] = [];
+  if (filtri.dal) {
+    params.push(filtri.dal);
+    parts.push(`${DAY} >= $${params.length}::date`);
+  }
+  if (filtri.al) {
+    params.push(filtri.al);
+    parts.push(`${DAY} <= $${params.length}::date`);
+  }
+  if (filtri.materiale) {
+    params.push(filtri.materiale);
+    parts.push(`materiale = $${params.length}`);
+  }
+  if (filtri.operatore) {
+    params.push(filtri.operatore);
+    parts.push(`utente_nome = $${params.length}`);
+  }
+  return { sql: parts.length ? `WHERE ${parts.join(" AND ")}` : "", params };
+}
+
+export async function listCarichi(filtri: Filtri, limit = 1000) {
+  await ensureReady();
+  const w = where(filtri);
+  const result = await query<Carico>(
+    `SELECT ${COLUMNS} FROM carichi ${w.sql} ORDER BY created_at DESC, id DESC LIMIT ${Math.max(1, Math.floor(limit))}`,
+    w.params
+  );
+  return result.rows;
+}
+
+export async function countCarichi(filtri: Filtri) {
+  await ensureReady();
+  const w = where(filtri);
+  const result = await query<{ n: number }>(`SELECT count(*)::int AS n FROM carichi ${w.sql}`, w.params);
+  return result.rows[0]?.n ?? 0;
+}
+
+export async function totaliPerMateriale(filtri: Filtri) {
+  await ensureReady();
+  const w = where(filtri);
+  const result = await query<{ materiale: string; unita: string; totale: number; carichi: number; fuori_elenco: boolean }>(
+    `SELECT materiale, unita, sum(quantita)::float8 AS totale, count(*)::int AS carichi, bool_or(fuori_elenco) AS fuori_elenco
+     FROM carichi ${w.sql}
+     GROUP BY materiale, unita
+     ORDER BY sum(quantita) DESC`,
+    w.params
+  );
+  return result.rows;
+}
+
+export async function carichiDiOggi(username: string) {
+  await ensureReady();
+  const result = await query<Carico>(
+    `SELECT ${COLUMNS} FROM carichi
+     WHERE utente_id = (SELECT id FROM utenti WHERE username = $1) AND ${DAY} = (now() AT TIME ZONE 'Europe/Rome')::date
+     ORDER BY created_at DESC, id DESC`,
+    [username]
+  );
+  return result.rows;
+}
+
+// Names for the dropdown: the standard list plus what was typed by hand in the last year
+// (loads and stock movements),
+// so a material entered by hand once is offered the next time.
+export async function materialiAggiuntivi() {
+  await ensureReady();
+  const known = new Set(MATERIALI.map((item) => item.nome.toLowerCase()));
+  const result = await query<{ materiale: string; unita: string }>(
+    `SELECT DISTINCT ON (lower(materiale)) materiale, unita
+     FROM (
+       SELECT materiale, unita, created_at FROM carichi WHERE fuori_elenco
+       UNION ALL
+       SELECT materiale, unita, created_at FROM movimenti WHERE fuori_elenco
+     ) x
+     WHERE created_at > now() - interval '365 days'
+     ORDER BY lower(materiale), created_at DESC`
+  );
+  return result.rows.filter((row) => !known.has(row.materiale.toLowerCase()));
+}
+
+export async function opzioniFiltri() {
+  await ensureReady();
+  const [materiali, operatori] = await Promise.all([
+    query<{ materiale: string }>(`SELECT DISTINCT materiale FROM carichi ORDER BY materiale`),
+    query<{ utente_nome: string }>(`SELECT DISTINCT utente_nome FROM carichi ORDER BY utente_nome`),
+  ]);
+  return {
+    materiali: materiali.rows.map((row) => row.materiale),
+    operatori: operatori.rows.map((row) => row.utente_nome),
+  };
+}
+
+export function parseFiltri(params: Record<string, string | string[] | undefined>): Filtri {
+  const one = (key: string) => {
+    const value = params[key];
+    const text = (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
+    return text || null;
+  };
+  const date = (key: string) => {
+    const value = one(key);
+    return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+  };
+  return { dal: date("dal"), al: date("al"), materiale: one("materiale"), operatore: one("operatore") };
+}
