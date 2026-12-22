@@ -1,19 +1,42 @@
+import { Download } from "lucide-react";
 import Link from "next/link";
+import { Andamento } from "@/components/Andamento";
+import { ConfermaElimina } from "@/components/ConfermaElimina";
 import { annullaCaricoAction } from "@/lib/actions";
 import { requirePage } from "@/lib/auth";
-import { countCarichi, listCarichi, opzioniFiltri, parseFiltri, totaliPerMateriale, type Filtri } from "@/lib/carichi";
-import { formatDateTime, formatQuantita, isoDay } from "@/lib/format";
+import {
+  andamento,
+  countCarichi,
+  listCarichi,
+  opzioniFiltri,
+  parseFiltri,
+  primoCarico,
+  totaliPerMateriale,
+  type Carico,
+  type Filtri,
+} from "@/lib/carichi";
+import { formatGiornoEsteso, formatQuantita, formatTime, isoDay } from "@/lib/format";
+import { COLORE_GRUPPO, gruppoDi } from "@/lib/materiali";
 
 export const dynamic = "force-dynamic";
 
 const LIMITE = 500;
-const field = "mt-1 w-full rounded-xl border border-[#d9d0bf] bg-white px-3 py-2 text-sm outline-none focus:border-[#1d6b3a]";
-const label = "block text-xs font-semibold uppercase tracking-wide text-[#7a7368]";
+const GIORNO = 86_400_000;
 
-function qs(filtri: Filtri) {
+function qs(filtri: Partial<Filtri>) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filtri)) if (value) params.set(key, value);
   return params.toString();
+}
+
+// Every day (or month) between the two dates, so days without loads stay visible.
+function periodiTra(dal: string, al: string, perMese: boolean) {
+  const periodi: string[] = [];
+  for (let t = Date.parse(`${dal}T12:00:00Z`); t <= Date.parse(`${al}T12:00:00Z`); t += GIORNO) {
+    const periodo = new Date(t).toISOString().slice(0, perMese ? 7 : 10);
+    if (periodi.at(-1) !== periodo) periodi.push(periodo);
+  }
+  return periodi;
 }
 
 export default async function StoricoPage({
@@ -24,46 +47,79 @@ export default async function StoricoPage({
   await requirePage("admin");
   const params = await searchParams;
   const filtri = parseFiltri(params);
+  const oggi = isoDay(new Date());
+  const giorniFa = (n: number) => isoDay(new Date(Date.now() - n * GIORNO));
   // First visit: the last 30 days.
-  if (!("dal" in params) && !("al" in params)) {
-    filtri.dal = isoDay(new Date(Date.now() - 29 * 86_400_000));
-  }
+  if (!("dal" in params) && !("al" in params)) filtri.dal = giorniFa(29);
 
-  const [righe, totale, totali, opzioni] = await Promise.all([
+  const inizio = filtri.dal ?? (await primoCarico(filtri)) ?? oggi;
+  const fine = filtri.al ?? oggi;
+  const perMese = (Date.parse(fine) - Date.parse(inizio)) / GIORNO > 62;
+
+  const [righe, totale, totali, serie, opzioni] = await Promise.all([
     listCarichi(filtri, LIMITE),
     countCarichi(filtri),
     totaliPerMateriale(filtri),
+    andamento(filtri, perMese),
     opzioniFiltri(),
   ]);
   const query = qs(filtri);
+  const periodi = periodiTra(inizio, fine, perMese);
+  const conGrafico = ["t", "m³"].filter((unita) => serie.some((riga) => riga.unita === unita));
+  const unitaPresenti = ["t", "m³", "kg"].filter((unita) => totali.some((riga) => riga.unita === unita));
+
+  const perGiorno = new Map<string, Carico[]>();
+  for (const riga of righe) {
+    const giorno = isoDay(new Date(riga.created_at));
+    perGiorno.set(giorno, [...(perGiorno.get(giorno) ?? []), riga]);
+  }
+
+  const altri = { materiale: filtri.materiale, operatore: filtri.operatore };
+  const scorciatoie = [
+    { label: "Oggi", dal: oggi },
+    { label: "7 giorni", dal: giorniFa(6) },
+    { label: "30 giorni", dal: giorniFa(29) },
+    { label: "Quest'anno", dal: `${oggi.slice(0, 4)}-01-01` },
+    { label: "Tutto", dal: null },
+  ];
 
   return (
     <main>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Storico carichi</h1>
-          <p className="text-sm text-[#5c564c]">Cosa è stato caricato nell&apos;impianto, da chi e quando.</p>
-        </div>
-        <a
-          href={`/api/export${query ? `?${query}` : ""}`}
-          className="rounded-lg border border-[#d9d0bf] bg-white px-3 py-2 text-sm font-medium hover:border-[#1d6b3a]"
-        >
-          Scarica CSV
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="titolo">Storico carichi</h1>
+        <a href={`/api/export${query ? `?${query}` : ""}`} className="secondario inline-flex items-center gap-2">
+          <Download className="h-4 w-4" aria-hidden /> Scarica CSV
         </a>
       </div>
 
-      <form method="get" className="grid gap-3 rounded-2xl border border-[#e4dccb] bg-[#fffdf8] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr_1fr_auto]">
+      <nav aria-label="Periodo" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
+        {scorciatoie.map(({ label, dal }) => {
+          const attiva = filtri.dal === dal && !filtri.al;
+          return (
+            <Link
+              key={label}
+              href={`/storico?${dal ? "" : "dal=&"}${qs({ dal, ...altri })}`}
+              aria-current={attiva ? "true" : undefined}
+              className={`shrink-0 rounded-lg px-3.5 py-2 font-semibold ${attiva ? "bg-notte text-white" : "bg-white hover:bg-[#dfe6f1]"}`}
+            >
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <form method="get" className="mt-3 grid grid-cols-2 items-end gap-3 lg:grid-cols-[1fr_1fr_1.5fr_1.2fr_auto]">
         <label>
-          <span className={label}>Dal</span>
-          <input type="date" name="dal" defaultValue={filtri.dal ?? ""} className={field} />
+          <span className="etichetta">Dal</span>
+          <input type="date" name="dal" defaultValue={filtri.dal ?? ""} className="campo" />
         </label>
         <label>
-          <span className={label}>Al</span>
-          <input type="date" name="al" defaultValue={filtri.al ?? ""} className={field} />
+          <span className="etichetta">Al</span>
+          <input type="date" name="al" defaultValue={filtri.al ?? ""} className="campo" />
         </label>
         <label>
-          <span className={label}>Materiale</span>
-          <select name="materiale" defaultValue={filtri.materiale ?? ""} className={field}>
+          <span className="etichetta">Materiale</span>
+          <select name="materiale" defaultValue={filtri.materiale ?? ""} className="campo">
             <option value="">Tutti</option>
             {opzioni.materiali.map((nome) => (
               <option key={nome} value={nome}>{nome}</option>
@@ -71,96 +127,86 @@ export default async function StoricoPage({
           </select>
         </label>
         <label>
-          <span className={label}>Operatore</span>
-          <select name="operatore" defaultValue={filtri.operatore ?? ""} className={field}>
+          <span className="etichetta">Operatore</span>
+          <select name="operatore" defaultValue={filtri.operatore ?? ""} className="campo">
             <option value="">Tutti</option>
             {opzioni.operatori.map((nome) => (
               <option key={nome} value={nome}>{nome}</option>
             ))}
           </select>
         </label>
-        <div className="flex items-end gap-2">
-          <button className="rounded-xl bg-[#134828] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1d6b3a]">Filtra</button>
-          <Link href="/storico?dal=" className="rounded-xl px-2 py-2 text-sm text-[#5c564c] hover:underline">
-            Tutto
-          </Link>
-        </div>
+        <button className="col-span-2 rounded-lg bg-notte px-5 py-3 font-semibold text-white hover:bg-notte-scuro lg:col-span-1">Filtra</button>
       </form>
 
-      <section className="mt-5">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-[#7a7368]">Totali del periodo</h2>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {totali.map((row) => (
-            <div key={`${row.materiale}-${row.unita}`} className="rounded-2xl border border-[#e4dccb] bg-[#fffdf8] px-4 py-3">
-              <p className="truncate text-sm font-medium text-[#3f3a33]" title={row.materiale}>
-                {row.materiale}
-                {row.fuori_elenco && <Nuovo />}
-              </p>
-              <p className="tabular mt-1 text-2xl font-semibold">
-                {formatQuantita(row.totale)} <span className="text-base font-medium text-[#6b645a]">{row.unita}</span>
-              </p>
-              <p className="tabular text-xs text-[#8a8174]">{row.carichi} carichi</p>
-            </div>
-          ))}
-          {totali.length === 0 && (
-            <p className="rounded-2xl border border-[#e4dccb] bg-[#fffdf8] px-4 py-6 text-sm text-[#6b645a] sm:col-span-2 lg:col-span-4">
-              Nessun carico nel periodo scelto.
-            </p>
-          )}
-        </div>
-      </section>
+      {totale === 0 ? (
+        <p className="pannello mt-6 p-6 text-tenue">Nessun carico con questi filtri. Prova ad allargare il periodo.</p>
+      ) : (
+        <>
+          <div className={`mt-6 grid items-start gap-5 ${conGrafico.length ? "lg:grid-cols-[1.35fr_1fr]" : ""}`}>
+            {conGrafico.length > 0 && (
+              <section className="pannello space-y-8 p-4 sm:p-6">
+                {conGrafico.map((unita) => (
+                  <Andamento key={unita} righe={serie} periodi={periodi} unita={unita} />
+                ))}
+              </section>
+            )}
+            <section className="pannello p-4 sm:p-6">
+              <h2 className="sottotitolo">Totale per materiale</h2>
+              {unitaPresenti.map((unita) => {
+                const mie = totali.filter((riga) => riga.unita === unita);
+                const massimo = Math.max(...mie.map((riga) => riga.totale));
+                return (
+                  <ul key={unita} className="mt-4 space-y-3 border-linea [&+ul]:border-t [&+ul]:pt-4">
+                    {mie.map((riga) => (
+                      <li key={riga.materiale}>
+                        <p className="flex items-baseline justify-between gap-3 leading-snug">
+                          <span>{riga.materiale}</span>
+                          <span className="cifra shrink-0">{formatQuantita(riga.totale)} {riga.unita}</span>
+                        </p>
+                        <span aria-hidden className="mt-1 block h-2 rounded-r" style={{ width: `${Math.max(1, (riga.totale / massimo) * 100)}%`, background: COLORE_GRUPPO[gruppoDi(riga.materiale)] }} />
+                      </li>
+                    ))}
+                  </ul>
+                );
+              })}
+            </section>
+          </div>
 
-      <section className="mt-6 overflow-x-auto rounded-2xl border border-[#e4dccb] bg-[#fffdf8]">
-        <table className="w-full min-w-[640px] text-left text-sm">
-          <thead className="border-b border-[#efe7d8] text-[11px] font-semibold uppercase tracking-wide text-[#7a7368]">
-            <tr>
-              <th className="px-4 py-2.5 font-semibold">Data e ora</th>
-              <th className="px-4 py-2.5 font-semibold">Materiale</th>
-              <th className="px-4 py-2.5 text-right font-semibold">Quantità</th>
-              <th className="px-4 py-2.5 font-semibold">Operatore</th>
-              <th className="px-4 py-2.5" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#f0e9dc]">
-            {righe.map((row) => (
-              <tr key={row.id} className="hover:bg-[#fbf7ef]">
-                <td className="tabular whitespace-nowrap px-4 py-2.5 text-[#5c564c]">{formatDateTime(row.created_at)}</td>
-                <td className="px-4 py-2.5 font-medium">
-                  {row.materiale}
-                  {row.fuori_elenco && <Nuovo />}
-                </td>
-                <td className="tabular whitespace-nowrap px-4 py-2.5 text-right font-semibold">
-                  {formatQuantita(row.quantita)} {row.unita}
-                </td>
-                <td className="px-4 py-2.5 text-[#5c564c]">{row.utente_nome}</td>
-                <td className="px-4 py-2.5 text-right">
-                  <form action={annullaCaricoAction}>
-                    <input type="hidden" name="id" value={row.id} />
-                    <button className="text-xs text-[#8a8174] hover:text-red-800">Elimina</button>
-                  </form>
-                </td>
-              </tr>
+          <section className="mt-8">
+            <h2 className="sottotitolo">
+              {totale} {totale === 1 ? "carico" : "carichi"}
+            </h2>
+            {[...perGiorno.entries()].map(([giorno, carichi]) => (
+              <div key={giorno} className="mt-4">
+                <h3 className="mb-1.5 font-semibold text-tenue first-letter:uppercase">{formatGiornoEsteso(giorno)}</h3>
+                <ul className="pannello divide-y divide-linea">
+                  {carichi.map((riga) => (
+                    <li key={riga.id} className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-x-3 px-3 py-2 sm:grid-cols-[auto_3.5rem_1.6fr_1fr_8rem_auto] sm:px-4">
+                      <span aria-hidden className="h-8 w-1.5 rounded-full" style={{ background: COLORE_GRUPPO[gruppoDi(riga.materiale)] }} />
+                      <span className="hidden tabular-nums text-tenue sm:block">{formatTime(riga.created_at)}</span>
+                      <span className="min-w-0 font-semibold leading-snug">
+                        {riga.materiale}
+                        {riga.fuori_elenco && <span className="font-normal text-tenue"> (fuori elenco)</span>}
+                        <span className="block text-sm font-normal tabular-nums text-tenue sm:hidden">
+                          {formatTime(riga.created_at)}, {riga.utente_nome}
+                        </span>
+                      </span>
+                      <span className="hidden text-tenue sm:block">{riga.utente_nome}</span>
+                      <span className="cifra text-right">{formatQuantita(riga.quantita)} {riga.unita}</span>
+                      <ConfermaElimina action={annullaCaricoAction} id={riga.id} cosa={`il carico di ${formatQuantita(riga.quantita)} ${riga.unita} di ${riga.materiale}`} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </tbody>
-        </table>
-        {righe.length === 0 && <p className="px-4 py-8 text-sm text-[#6b645a]">Nessun carico con questi filtri.</p>}
-        {totale > righe.length && (
-          <p className="border-t border-[#efe7d8] px-4 py-2.5 text-xs text-[#6b645a]">
-            Mostrati gli ultimi {righe.length} di {totale} carichi: restringi il periodo o scarica il CSV per vederli tutti.
-          </p>
-        )}
-      </section>
+            {totale > righe.length && (
+              <p className="mt-4 text-tenue">
+                Qui vedi gli ultimi {righe.length} di {totale}: restringi il periodo o scarica il CSV per averli tutti.
+              </p>
+            )}
+          </section>
+        </>
+      )}
     </main>
-  );
-}
-
-function Nuovo() {
-  return (
-    <span
-      title="Scritto a mano dall'operatore: non è nell'elenco dei materiali"
-      className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-950"
-    >
-      fuori elenco
-    </span>
   );
 }

@@ -36,6 +36,20 @@ export const MATERIALI: Materiale[] = [
 
 export const GRUPPI = [...new Set(MATERIALI.map((item) => item.gruppo))];
 
+// Chart colours, one per group and always the same (checked for colour-blind readers).
+export const FUORI_ELENCO = "Fuori elenco";
+export const COLORE_GRUPPO: Record<string, string> = {
+  "Colture e insilati": "#1a9850",
+  "Effluenti zootecnici": "#9a4f1c",
+  Sottoprodotti: "#eda100",
+  Additivi: "#4a6ee0",
+  [FUORI_ELENCO]: "#8b93a7",
+};
+
+export function gruppoDi(nome: string) {
+  return materialeNoto(nome)?.gruppo ?? FUORI_ELENCO;
+}
+
 export function normalizza(nome: string) {
   return nome.trim().replace(/\s+/g, " ");
 }

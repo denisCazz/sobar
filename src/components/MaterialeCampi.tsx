@@ -1,11 +1,27 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { ALTRO, GRUPPI, MATERIALI, UNITA, type Unita, isUnita } from "@/lib/materiali";
+import { startTransition, useRef, useState, type FormEvent } from "react";
+import { ALTRO, COLORE_GRUPPO, GRUPPI, MATERIALI, UNITA, type Unita, gruppoDi, isUnita } from "@/lib/materiali";
 
-export const label = "block text-xs font-semibold uppercase tracking-wide text-[#7a7368]";
-export const field =
-  "mt-1.5 w-full rounded-xl border border-[#d9d0bf] bg-white px-3 py-3 text-base outline-none ring-[#1d6b3a] focus:ring-2";
+export const label = "etichetta";
+export const field = "campo";
+
+// Submits without React's automatic form reset, which would leave the browser showing the first
+// material as if it had been chosen, and would empty the fields after an error.
+export function inviaCon(action: (formData: FormData) => void) {
+  return (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    startTransition(() => action(formData));
+  };
+}
+
+// Changes only after a successful save: an error keeps what was typed.
+export function useChiave(state: { ok: boolean; at: number } | null) {
+  const [ultimo, setUltimo] = useState(0);
+  if (state?.ok && state.at !== ultimo) setUltimo(state.at);
+  return ultimo;
+}
 
 export type Extra = { materiale: string; unita: string };
 
@@ -15,8 +31,11 @@ export function MaterialeCampi({
   extra,
   etichetta = "Cosa carichi",
   etichettaQuantita = "Quantità",
+  rapidi = [],
 }: {
   extra: Extra[];
+  /** Materials shown as one-tap buttons above the full list. */
+  rapidi?: string[];
   etichetta?: string;
   etichettaQuantita?: string;
 }) {
@@ -36,10 +55,28 @@ export function MaterialeCampi({
 
   return (
     <>
+      {rapidi.length > 0 && (
+        <div role="group" aria-label="I materiali che carichi di più" className="grid grid-cols-2 gap-2">
+          {rapidi.map((nome) => (
+            <button
+              key={nome}
+              type="button"
+              aria-pressed={scelta === nome}
+              onClick={() => scegli(nome)}
+              style={{ borderLeftColor: COLORE_GRUPPO[gruppoDi(nome)] }}
+              className={`min-h-16 rounded-lg border-l-[6px] px-3 py-2 text-left font-semibold leading-tight ${
+                scelta === nome ? "bg-notte text-white" : "bg-fondo hover:bg-[#dfe6f1]"
+              }`}
+            >
+              {nome}
+            </button>
+          ))}
+        </div>
+      )}
       <label className="block">
-        <span className={label}>{etichetta}</span>
+        <span className={label}>{rapidi.length > 0 ? "Oppure scegli dall'elenco" : etichetta}</span>
         <select name="materiale" required value={scelta} onChange={(event) => scegli(event.target.value)} className={field}>
-          <option value="" disabled>
+          <option value="">
             Scegli il materiale…
           </option>
           {GRUPPI.map((gruppo) => (
@@ -82,17 +119,17 @@ export function MaterialeCampi({
             pattern="[0-9]+([.,][0-9]{1,3})?"
             title="Un numero, con al massimo 3 decimali"
             placeholder="0"
-            className={`${field} tabular text-2xl font-semibold`}
+            className={`${field} cifra !min-h-[50px] !py-1 !text-3xl`}
           />
         </label>
         <fieldset>
           <legend className={label}>Unità</legend>
-          <div className="mt-1.5 flex overflow-hidden rounded-xl border border-[#d9d0bf] bg-white">
+          <div className="mt-1.5 flex gap-1 rounded-lg bg-fondo p-1">
             {UNITA.map((item) => (
               <label
                 key={item}
-                className={`cursor-pointer px-4 py-3.5 text-base font-semibold ${
-                  unita === item ? "bg-[#134828] text-white" : "text-[#3f3a33] hover:bg-[#f3efe6]"
+                className={`grid h-[42px] min-w-12 cursor-pointer place-items-center rounded-md px-3 font-semibold has-focus-visible:outline-3 has-focus-visible:outline-notte ${
+                  unita === item ? "bg-notte text-white" : "hover:bg-white"
                 }`}
               >
                 <input
@@ -118,8 +155,8 @@ export function Esito({ state }: { state: { ok: boolean; messaggio: string } | n
   return (
     <p
       role="status"
-      className={`rounded-xl px-3 py-2.5 text-sm font-medium ${
-        state.ok ? "bg-emerald-100 text-emerald-950" : "bg-red-100 text-red-900"
+      className={`rounded-lg px-3 py-3 font-semibold ${
+        state.ok ? "bg-[#dff3e6] text-[#0b4a26]" : "bg-[#fdecea] text-allarme"
       }`}
     >
       {state.messaggio}

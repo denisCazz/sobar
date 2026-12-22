@@ -1,27 +1,134 @@
 @import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+
+/* Colours of the Franchina logo: night blue, sun, fields. The sun is kept for the
+   one action that matters on each screen. */
+@theme {
+  --font-sans: "Archivo Variable", "Segoe UI", system-ui, sans-serif;
+  --color-notte: #12295f;
+  --color-notte-scuro: #0b1c45;
+  --color-sole: #ffd91f;
+  --color-sole-scuro: #f5c800;
+  --color-campo: #14703c;
+  --color-fondo: #edf1f7;
+  --color-linea: #d5dce8;
+  --color-inchiostro: #14213d;
+  --color-tenue: #55607a;
+  --color-allarme: #b3261e;
+}
 
 :root {
   color-scheme: light;
-  --ink: #1c1915;
-  --paper: #f3efe6;
-  --card: #fffdf8;
-  --line: #e4dccb;
-  --green: #1d6b3a;
-  --green-dark: #134828;
 }
 
 body {
-  background:
-    radial-gradient(1200px 500px at 10% -10%, rgba(29, 107, 58, 0.08), transparent 50%),
-    var(--paper);
-  color: var(--ink);
-  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  background: var(--color-fondo);
+  color: var(--color-inchiostro);
 }
 
-input, textarea, select, button {
-  font: inherit;
+@layer base {
+  button:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
-.tabular {
-  font-variant-numeric: tabular-nums;
+:focus-visible {
+  outline: 3px solid var(--color-notte);
+  outline-offset: 2px;
+}
+
+header :focus-visible, .su-notte :focus-visible {
+  outline-color: var(--color-sole);
+}
+
+@layer components {
+  .titolo {
+    font-size: 1.75rem;
+    line-height: 1.1;
+    font-weight: 750;
+    font-stretch: 112%;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  .sottotitolo {
+    font-size: 1.125rem;
+    line-height: 1.25;
+    font-weight: 700;
+    font-stretch: 106%;
+  }
+  .cifra {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+  }
+  .pannello {
+    background: #fff;
+    border-radius: 14px;
+  }
+  .etichetta {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--color-inchiostro);
+  }
+  .campo {
+    margin-top: 0.375rem;
+    width: 100%;
+    border: 1.5px solid #aeb8cb;
+    border-radius: 8px;
+    background: #fff;
+    min-height: 2.875rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 1rem;
+  }
+  .campo:focus {
+    outline: none;
+    border-color: var(--color-notte);
+    box-shadow: 0 0 0 3px rgb(18 41 95 / 0.18);
+  }
+  .campo::placeholder {
+    color: #76819a;
+  }
+  .azione {
+    border-radius: 8px;
+    background: var(--color-sole);
+    padding: 0.75rem 1.125rem;
+    font-weight: 700;
+    color: var(--color-notte-scuro);
+  }
+  .azione:hover {
+    background: var(--color-sole-scuro);
+  }
+  .azione:disabled {
+    opacity: 0.6;
+  }
+  .secondario {
+    border-radius: 8px;
+    border: 1.5px solid #aeb8cb;
+    background: #fff;
+    padding: 0.5625rem 0.875rem;
+    font-weight: 600;
+    color: var(--color-notte);
+  }
+  .secondario:hover {
+    border-color: var(--color-notte);
+  }
+  .elimina {
+    border-radius: 6px;
+    padding: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--color-tenue);
+  }
+  .elimina:hover {
+    background: #fdecea;
+    color: var(--color-allarme);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sorge {
+    animation: sorge 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  @keyframes sorge {
+    from { transform: translateY(70px); }
+  }
 }

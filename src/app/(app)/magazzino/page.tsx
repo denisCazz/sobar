@@ -1,150 +1,140 @@
-import { ArrivoForm, RettificaForm } from "@/components/MagazzinoForms";
+import { TriangleAlert } from "lucide-react";
+import { ConfermaElimina } from "@/components/ConfermaElimina";
+import { AzioniMagazzino } from "@/components/MagazzinoForms";
 import { eliminaMovimentoAction, scortaMinimaAction } from "@/lib/actions";
 import { requirePage } from "@/lib/auth";
 import { materialiAggiuntivi } from "@/lib/carichi";
-import { formatQuantita, isoDay } from "@/lib/format";
-import { listGiacenze, listMovimenti, stato } from "@/lib/magazzino";
+import { formatGiorno, formatQuantita, isoDay } from "@/lib/format";
+import { listGiacenze, listMovimenti, stato, type Giacenza } from "@/lib/magazzino";
+import { COLORE_GRUPPO, gruppoDi } from "@/lib/materiali";
 
 export const dynamic = "force-dynamic";
 
-function formatGiorno(iso: string) {
-  const [y, m, d] = iso.split("-");
-  return `${d}/${m}/${y}`;
-}
-
-const tone = {
-  negativa: "bg-red-100 text-red-900",
-  sotto: "bg-amber-100 text-amber-950",
-  ok: "bg-emerald-100 text-emerald-950",
-};
-const toneLabel = { negativa: "Negativa", sotto: "Sotto scorta", ok: "OK" };
+const PESO = { negativa: 0, sotto: 1, ok: 2 };
+const AVVISO = { negativa: "Giacenza negativa: manca un arrivo", sotto: "Sotto la scorta minima", ok: null };
 
 export default async function MagazzinoPage() {
   await requirePage("admin");
   const [giacenze, movimenti, extra] = await Promise.all([listGiacenze(), listMovimenti(), materialiAggiuntivi()]);
+  // What needs attention comes first.
+  const ordinate = [...giacenze].sort((a, b) => PESO[stato(a)] - PESO[stato(b)]);
   const allarmi = giacenze.filter((row) => stato(row) !== "ok").length;
 
   return (
     <main>
-      <div className="mb-5">
-        <h1 className="text-2xl font-semibold tracking-tight">Magazzino</h1>
-        <p className="text-sm text-[#5c564c]">
-          Giacenza = arrivi + rettifiche d&apos;inventario − carichi dell&apos;operatore.
-          {allarmi > 0 && <span className="font-semibold text-red-800"> {allarmi} materiali da controllare.</span>}
+      <h1 className="titolo">Magazzino</h1>
+      <p className="mb-5 mt-1.5 text-tenue">
+        {allarmi > 0
+          ? `${allarmi} ${allarmi === 1 ? "materiale" : "materiali"} da controllare, in cima all'elenco.`
+          : "La giacenza è quello che è arrivato, meno quello che è stato caricato, corretta dagli inventari."}
+      </p>
+
+      <AzioniMagazzino extra={extra} oggi={isoDay(new Date())} />
+
+      {giacenze.length === 0 ? (
+        <p className="pannello p-6 text-tenue">Il magazzino è vuoto. Registra il primo arrivo per iniziare a vedere le giacenze.</p>
+      ) : (
+        <ul className="pannello divide-y divide-linea">
+          {ordinate.map((row) => (
+            <Scorta key={`${row.materiale}-${row.unita}`} row={row} />
+          ))}
+        </ul>
+      )}
+
+      <section className="mt-10">
+        <h2 className="sottotitolo mb-3">Arrivi e rettifiche</h2>
+        {movimenti.length === 0 ? (
+          <p className="pannello p-6 text-tenue">Ancora nessun movimento.</p>
+        ) : (
+          <ul className="pannello divide-y divide-linea">
+            {movimenti.map((row) => (
+              <li key={row.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-x-3 px-4 py-2.5 sm:grid-cols-[6.5rem_1.4fr_1.6fr_9rem_auto]">
+                <span className="hidden tabular-nums text-tenue sm:block">{formatGiorno(row.data)}</span>
+                <span className="min-w-0 font-semibold leading-snug">
+                  {row.materiale}
+                  <span className="block text-sm font-normal text-tenue">
+                    {row.tipo === "arrivo" ? "Arrivo" : "Rettifica"}
+                    <span className="sm:hidden"> del {formatGiorno(row.data)}</span>
+                  </span>
+                </span>
+                <span className="hidden text-sm text-tenue sm:block">
+                  {[row.fornitore, row.documento && `DDT ${row.documento}`, row.nota].filter(Boolean).join(", ")}
+                </span>
+                <span className="cifra text-right">
+                  {row.quantita > 0 ? "+" : ""}
+                  {formatQuantita(row.quantita)} {row.unita}
+                </span>
+                <ConfermaElimina action={eliminaMovimentoAction} id={row.id} cosa={`il movimento di ${formatQuantita(row.quantita)} ${row.unita} di ${row.materiale}`} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function Scorta({ row }: { row: Giacenza }) {
+  const s = stato(row);
+  const entrato = row.arrivi + row.rettifiche;
+  // The bar is the share still there of all that came in; the notch is the minimum stock.
+  const scala = Math.max(entrato, row.giacenza, (row.minimo ?? 0) * 1.25);
+  const quota = scala > 0 ? Math.min(100, Math.max(0, (row.giacenza / scala) * 100)) : 0;
+  const tacca = row.minimo !== null && scala > 0 ? (row.minimo / scala) * 100 : null;
+
+  return (
+    <li className="grid gap-x-8 gap-y-3 px-4 py-4 md:grid-cols-[1.2fr_1.6fr_auto] md:items-center">
+      <div className="flex items-start justify-between gap-3 md:block">
+        <div>
+          <p className="font-semibold leading-snug">
+            {row.materiale}
+            {row.fuori_elenco && <span className="font-normal text-tenue"> (fuori elenco)</span>}
+          </p>
+          <p className="text-sm text-tenue">
+            {row.ultimo_arrivo ? `Ultimo arrivo ${formatGiorno(row.ultimo_arrivo)}` : "Nessun arrivo registrato"}
+          </p>
+        </div>
+        <p className={`cifra shrink-0 text-2xl md:hidden ${s === "ok" ? "" : "text-allarme"}`}>
+          {formatQuantita(row.giacenza)} <span className="text-base font-medium">{row.unita}</span>
         </p>
       </div>
 
-      <section className="overflow-x-auto rounded-2xl border border-[#e4dccb] bg-[#fffdf8]">
-        <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="border-b border-[#efe7d8] text-[11px] font-semibold uppercase tracking-wide text-[#7a7368]">
-            <tr>
-              <th className="px-4 py-2.5 font-semibold">Materiale</th>
-              <th className="px-4 py-2.5 text-right font-semibold">Arrivi</th>
-              <th className="px-4 py-2.5 text-right font-semibold">Rettifiche</th>
-              <th className="px-4 py-2.5 text-right font-semibold">Caricato</th>
-              <th className="px-4 py-2.5 text-right font-semibold">Giacenza</th>
-              <th className="px-4 py-2.5 font-semibold">Scorta minima</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#f0e9dc]">
-            {giacenze.map((row) => {
-              const s = stato(row);
-              return (
-                <tr key={`${row.materiale}-${row.unita}`}>
-                  <td className="px-4 py-2.5">
-                    <p className="font-medium">
-                      {row.materiale}
-                      {row.fuori_elenco && (
-                        <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-950">
-                          fuori elenco
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-xs text-[#8a8174]">
-                      {row.ultimo_arrivo ? `Ultimo arrivo ${formatGiorno(row.ultimo_arrivo)}` : "Nessun arrivo registrato"}
-                    </p>
-                  </td>
-                  <td className="tabular px-4 py-2.5 text-right">{formatQuantita(row.arrivi)}</td>
-                  <td className="tabular px-4 py-2.5 text-right">
-                    {row.rettifiche === 0 ? "—" : `${row.rettifiche > 0 ? "+" : ""}${formatQuantita(row.rettifiche)}`}
-                  </td>
-                  <td className="tabular px-4 py-2.5 text-right">{formatQuantita(row.caricato)}</td>
-                  <td className="px-4 py-2.5 text-right">
-                    <span className={`tabular inline-block rounded-full px-2.5 py-1 font-semibold ${tone[s]}`} title={toneLabel[s]}>
-                      {formatQuantita(row.giacenza)} {row.unita}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <form action={scortaMinimaAction} className="flex items-center gap-1.5">
-                      <input type="hidden" name="materiale" value={row.materiale} />
-                      <input type="hidden" name="unita" value={row.unita} />
-                      <input
-                        name="minimo"
-                        inputMode="decimal"
-                        defaultValue={row.minimo === null ? "" : String(row.minimo).replace(".", ",")}
-                        placeholder="—"
-                        aria-label={`Scorta minima di ${row.materiale}`}
-                        className="tabular w-20 rounded-lg border border-[#d9d0bf] bg-white px-2 py-1 text-right text-sm"
-                      />
-                      <span className="text-xs text-[#8a8174]">{row.unita}</span>
-                      <button className="rounded-lg px-2 py-1 text-xs font-medium text-[#1d6b3a] hover:bg-emerald-50">Salva</button>
-                    </form>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {giacenze.length === 0 && (
-          <p className="px-4 py-8 text-sm text-[#6b645a]">Magazzino vuoto: registra il primo arrivo qui sotto.</p>
-        )}
-      </section>
-
-      <div className="mt-6 grid gap-5 lg:grid-cols-2">
-        <ArrivoForm extra={extra} oggi={isoDay(new Date())} />
-        <RettificaForm extra={extra} />
+      <div className="flex items-center gap-5">
+        <div className="min-w-0 flex-1">
+          <div className="relative h-3 rounded bg-fondo">
+            <span aria-hidden className="absolute inset-y-0 left-0 rounded" style={{ width: `${quota}%`, background: COLORE_GRUPPO[gruppoDi(row.materiale)] }} />
+            {tacca !== null && <span aria-hidden className="absolute -inset-y-1 w-0.5 bg-inchiostro" style={{ left: `${tacca}%` }} />}
+          </div>
+          <p className="mt-1.5 text-sm tabular-nums text-tenue">
+            Arrivi {formatQuantita(row.arrivi)} {row.unita}, caricati {formatQuantita(row.caricato)} {row.unita}
+            {row.rettifiche !== 0 && `, inventario ${row.rettifiche > 0 ? "+" : ""}${formatQuantita(row.rettifiche)} ${row.unita}`}
+          </p>
+          {AVVISO[s] && (
+            <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-allarme">
+              <TriangleAlert className="h-4 w-4" aria-hidden /> {AVVISO[s]}
+            </p>
+          )}
+        </div>
+        <p className={`cifra hidden w-32 text-right text-2xl md:block ${s === "ok" ? "" : "text-allarme"}`}>
+          {formatQuantita(row.giacenza)} <span className="text-base font-medium">{row.unita}</span>
+        </p>
       </div>
 
-      <section className="mt-6 overflow-x-auto rounded-2xl border border-[#e4dccb] bg-[#fffdf8]">
-        <h2 className="border-b border-[#efe7d8] px-4 py-3 text-lg font-semibold">Ultimi movimenti di magazzino</h2>
-        <table className="w-full min-w-[760px] text-left text-sm">
-          <thead className="border-b border-[#efe7d8] text-[11px] font-semibold uppercase tracking-wide text-[#7a7368]">
-            <tr>
-              <th className="px-4 py-2.5 font-semibold">Data</th>
-              <th className="px-4 py-2.5 font-semibold">Tipo</th>
-              <th className="px-4 py-2.5 font-semibold">Materiale</th>
-              <th className="px-4 py-2.5 text-right font-semibold">Quantità</th>
-              <th className="px-4 py-2.5 font-semibold">Fornitore / documento</th>
-              <th className="px-4 py-2.5 font-semibold">Nota</th>
-              <th className="px-4 py-2.5" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#f0e9dc]">
-            {movimenti.map((row) => (
-              <tr key={row.id}>
-                <td className="tabular whitespace-nowrap px-4 py-2.5 text-[#5c564c]">{formatGiorno(row.data)}</td>
-                <td className="px-4 py-2.5">{row.tipo === "arrivo" ? "Arrivo" : "Rettifica"}</td>
-                <td className="px-4 py-2.5 font-medium">{row.materiale}</td>
-                <td className="tabular whitespace-nowrap px-4 py-2.5 text-right font-semibold">
-                  {row.tipo === "rettifica" && row.quantita > 0 ? "+" : ""}
-                  {formatQuantita(row.quantita)} {row.unita}
-                </td>
-                <td className="px-4 py-2.5 text-[#5c564c]">
-                  {[row.fornitore, row.documento && `DDT ${row.documento}`].filter(Boolean).join(" · ") || "—"}
-                </td>
-                <td className="px-4 py-2.5 text-[#5c564c]">{row.nota || "—"}</td>
-                <td className="px-4 py-2.5 text-right">
-                  <form action={eliminaMovimentoAction}>
-                    <input type="hidden" name="id" value={row.id} />
-                    <button className="text-xs text-[#8a8174] hover:text-red-800">Elimina</button>
-                  </form>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {movimenti.length === 0 && <p className="px-4 py-6 text-sm text-[#6b645a]">Nessun movimento registrato.</p>}
-      </section>
-    </main>
+      <form action={scortaMinimaAction} className="flex items-center gap-2 text-sm">
+        <input type="hidden" name="materiale" value={row.materiale} />
+        <input type="hidden" name="unita" value={row.unita} />
+        <label className="flex items-center gap-2 text-tenue">
+          Scorta minima
+          <input
+            name="minimo"
+            inputMode="decimal"
+            defaultValue={row.minimo === null ? "" : String(row.minimo).replace(".", ",")}
+            aria-label={`Scorta minima di ${row.materiale} in ${row.unita}`}
+            className="campo !mt-0 !w-20 !px-2 !py-1.5 text-right tabular-nums text-inchiostro"
+          />
+        </label>
+        <button className="rounded-lg px-2 py-2 font-semibold text-notte hover:bg-fondo">Salva</button>
+      </form>
+    </li>
   );
 }

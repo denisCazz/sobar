@@ -77,6 +77,39 @@ export async function totaliPerMateriale(filtri: Filtri) {
   return result.rows;
 }
 
+export type Giorno = { periodo: string; materiale: string; unita: string; totale: number };
+
+// Totals per day, or per month (YYYY-MM) for long periods.
+export async function andamento(filtri: Filtri, perMese: boolean) {
+  await ensureReady();
+  const w = where(filtri);
+  const result = await query<Giorno>(
+    `SELECT to_char(${DAY}, '${perMese ? "YYYY-MM" : "YYYY-MM-DD"}') AS periodo, materiale, unita, sum(quantita)::float8 AS totale
+     FROM carichi ${w.sql} GROUP BY 1, 2, 3 ORDER BY 1`,
+    w.params
+  );
+  return result.rows;
+}
+
+export async function primoCarico(filtri: Filtri) {
+  await ensureReady();
+  const w = where(filtri);
+  const result = await query<{ giorno: string | null }>(`SELECT to_char(min(${DAY}), 'YYYY-MM-DD') AS giorno FROM carichi ${w.sql}`, w.params);
+  return result.rows[0]?.giorno ?? null;
+}
+
+// What this person loads most often: offered as one-tap buttons.
+export async function piuUsati(username: string, limit = 4) {
+  await ensureReady();
+  const result = await query<{ materiale: string }>(
+    `SELECT materiale FROM carichi
+     WHERE utente_id = (SELECT id FROM utenti WHERE username = $1) AND created_at > now() - interval '60 days'
+     GROUP BY materiale ORDER BY count(*) DESC, max(created_at) DESC LIMIT $2`,
+    [username, limit]
+  );
+  return result.rows.map((row) => row.materiale);
+}
+
 export async function carichiDiOggi(username: string) {
   await ensureReady();
   const result = await query<Carico>(
