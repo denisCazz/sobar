@@ -1,12 +1,15 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
+import { ensureReady } from "./bootstrap";
+import { query } from "./db";
 
 export const SESSION_COOKIE = "sobar_session";
 const SESSION_DAYS = 30;
 
 export type Ruolo = "admin" | "operatore";
-export type Utente = { username: string; nome: string; ruolo: Ruolo };
+export type Utente = { id: number; username: string; nome: string; ruolo: Ruolo };
 
 function secret() {
   const value = process.env.AUTH_SECRET;
@@ -14,31 +17,25 @@ function secret() {
   return value;
 }
 
-// scrypt with a per-user salt: "salt:hash", both hex.
-export function hashPassword(password: string) {
-  const salt = crypto.randomBytes(16).toString("hex");
-  const hash = crypto.scryptSync(password, salt, 32).toString("hex");
-  return `${salt}:${hash}`;
+function sign(payload: string) {
+  return crypto.createHmac("sha256", secret()).update(payload).digest("base64url");
 }
 
-export function checkPassword(password: string, stored: string) {
-  const [salt, hash] = stored.split(":");
-  if (!salt || !hash) return false;
-  const left = crypto.scryptSync(password, salt, 32);
-  const right = Buffer.from(hash, "hex");
-  return left.length === right.length && crypto.timingSafeEqual(left, right);
+// Changes with the password, so a reset closes the sessions already open.
+function versione(passwordHash: string) {
+  return crypto.createHash("sha256").update(passwordHash).digest("base64url").slice(0, 12);
 }
 
-export function createSessionToken(user: Utente) {
+export async function apriSessione(user: { id: number; password_hash: string }) {
   const payload = Buffer.from(
-    JSON.stringify({ ...user, exp: Date.now() + 1000 * 60 * 60 * 24 * SESSION_DAYS }),
+    JSON.stringify({ id: user.id, v: versione(user.password_hash), exp: Date.now() + 1000 * 60 * 60 * 24 * SESSION_DAYS }),
     "utf8"
   ).toString("base64url");
-  const sig = crypto.createHmac("sha256", secret()).update(payload).digest("base64url");
-  return `${payload}.${sig}`;
+  const jar = await cookies();
+  jar.set(sessionCookie(`${payload}.${sign(payload)}`));
 }
 
-export function sessionCookie(token: string) {
+function sessionCookie(token: string) {
   return {
     name: SESSION_COOKIE,
     value: token,
@@ -50,30 +47,36 @@ export function sessionCookie(token: string) {
   };
 }
 
-export function verifySessionToken(token?: string | null): Utente | null {
-  if (!token || !token.includes(".")) return null;
-  const [payload, sig] = token.split(".");
+function leggiToken(token?: string | null) {
+  const [payload, sig] = (token || "").split(".");
   if (!payload || !sig) return null;
-  const expected = crypto.createHmac("sha256", secret()).update(payload).digest("base64url");
   const left = Buffer.from(sig);
-  const right = Buffer.from(expected);
+  const right = Buffer.from(sign(payload));
   if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Partial<Utente> & {
-      exp?: number;
-    };
-    if (!parsed.username || !parsed.exp || Date.now() > parsed.exp) return null;
-    if (parsed.ruolo !== "admin" && parsed.ruolo !== "operatore") return null;
-    return { username: parsed.username, nome: parsed.nome || parsed.username, ruolo: parsed.ruolo };
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { id?: number; v?: string; exp?: number };
+    if (!parsed.id || !parsed.v || !parsed.exp || Date.now() > parsed.exp) return null;
+    return { id: parsed.id, v: parsed.v };
   } catch {
     return null;
   }
 }
 
-export async function currentUser() {
+// Role and status are read from the database at every request:
+// a change made by the admin applies at once, without waiting for a new login.
+export const currentUser = cache(async (): Promise<Utente | null> => {
   const jar = await cookies();
-  return verifySessionToken(jar.get(SESSION_COOKIE)?.value);
-}
+  const session = leggiToken(jar.get(SESSION_COOKIE)?.value);
+  if (!session) return null;
+  await ensureReady();
+  const found = await query<Utente & { password_hash: string }>(
+    `SELECT id, username, nome, ruolo, password_hash FROM utenti WHERE id = $1 AND attivo`,
+    [session.id]
+  );
+  const row = found.rows[0];
+  if (!row || versione(row.password_hash) !== session.v) return null;
+  return { id: row.id, username: row.username, nome: row.nome, ruolo: row.ruolo };
+});
 
 // For pages: sends to the login, or to the home of the user's role.
 export async function requirePage(ruolo?: Ruolo) {

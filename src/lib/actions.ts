@@ -3,14 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { SESSION_COOKIE, checkPassword, createSessionToken, requireUser, sessionCookie, type Ruolo } from "./auth";
+import { SESSION_COOKIE, apriSessione, requireUser } from "./auth";
 import { ensureReady } from "./bootstrap";
 import { query } from "./db";
 import { formatQuantita } from "./format";
 import { data, leggiRiga, numero, testo } from "./input";
 import { giacenzaDi } from "./magazzino";
 import { ANNULLA_MINUTI, isUnita } from "./materiali";
-
+import { checkPassword } from "./password";
 
 // Basic brute-force brake on the login, per IP.
 const globalForLogin = globalThis as unknown as { sobarFails?: Map<string, { n: number; t: number }> };
@@ -27,8 +27,8 @@ export async function loginAction(_state: { error: string } | null, formData: Fo
 
   const username = String(formData.get("username") || "").trim().toLowerCase();
   const password = String(formData.get("password") || "");
-  const found = await query<{ username: string; nome: string; ruolo: Ruolo; password_hash: string }>(
-    `SELECT username, nome, ruolo, password_hash FROM utenti WHERE username = $1`,
+  const found = await query<{ id: number; password_hash: string }>(
+    `SELECT id, password_hash FROM utenti WHERE username = $1 AND attivo`,
     [username]
   );
   const user = found.rows[0];
@@ -37,8 +37,7 @@ export async function loginAction(_state: { error: string } | null, formData: Fo
     return { error: "Utente o password non validi." };
   }
   fails.delete(ip);
-  const jar = await cookies();
-  jar.set(sessionCookie(createSessionToken({ username: user.username, nome: user.nome, ruolo: user.ruolo })));
+  await apriSessione(user);
   redirect("/");
 }
 
@@ -58,8 +57,8 @@ export async function registraCaricoAction(_state: CaricoState, formData: FormDa
 
   await query(
     `INSERT INTO carichi (materiale, fuori_elenco, quantita, unita, utente_id, utente_nome)
-     VALUES ($1, $2, $3, $4, (SELECT id FROM utenti WHERE username = $5), $6)`,
-    [riga.materiale, riga.fuoriElenco, riga.quantita, riga.unita, user.username, user.nome]
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [riga.materiale, riga.fuoriElenco, riga.quantita, riga.unita, user.id, user.nome]
   );
   revalidatePath("/carico");
   revalidatePath("/storico");
@@ -162,9 +161,9 @@ export async function annullaCaricoAction(formData: FormData) {
     await query(
       `DELETE FROM carichi
        WHERE id = $1
-         AND utente_id = (SELECT id FROM utenti WHERE username = $2)
+         AND utente_id = $2
          AND created_at > now() - make_interval(mins => $3)`,
-      [id, user.username, ANNULLA_MINUTI]
+      [id, user.id, ANNULLA_MINUTI]
     );
   }
   revalidatePath("/carico");
