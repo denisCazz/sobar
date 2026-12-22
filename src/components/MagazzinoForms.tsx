@@ -2,12 +2,15 @@
 
 import { useActionState, useState } from "react";
 import { registraArrivoAction, rettificaAction } from "@/lib/actions";
-import { Esito, MaterialeCampi, field, inviaCon, label, useChiave, type Extra } from "./MaterialeCampi";
+import { formatQuantita } from "@/lib/format";
+import { numero } from "@/lib/input";
+import { ALTRO, type Catalogo } from "@/lib/materiali";
+import { Esito, MaterialeCampi, field, inviaCon, label, useChiave, type Scelta } from "./MaterialeCampi";
 
 const box = "pannello space-y-4 p-4 sm:p-6";
 const button = "azione w-full py-3.5 text-lg";
 
-export function ArrivoForm({ extra, oggi }: { extra: Extra[]; oggi: string }) {
+export function ArrivoForm({ catalogo, fornitori, oggi }: { catalogo: Catalogo; fornitori: string[]; oggi: string }) {
   const [state, action, pending] = useActionState(registraArrivoAction, null);
   const key = useChiave(state);
 
@@ -17,7 +20,7 @@ export function ArrivoForm({ extra, oggi }: { extra: Extra[]; oggi: string }) {
         <h2 className="sottotitolo">Registra un arrivo</h2>
         <p className="mt-1 text-tenue">Materiale entrato in magazzino: aumenta la giacenza.</p>
       </div>
-      <MaterialeCampi key={key} extra={extra} etichetta="Materiale arrivato" />
+      <MaterialeCampi key={key} catalogo={catalogo} etichetta="Materiale arrivato" />
       <div key={`dettagli-${key}`} className="grid gap-3 sm:grid-cols-2">
         <label className="block">
           <span className={label}>Data</span>
@@ -29,7 +32,12 @@ export function ArrivoForm({ extra, oggi }: { extra: Extra[]; oggi: string }) {
         </label>
         <label className="block sm:col-span-2">
           <span className={label}>Fornitore / provenienza</span>
-          <input name="fornitore" maxLength={200} placeholder="Es. Az. agricola Rossi, campo Cascina Nuova…" className={field} />
+          <input name="fornitore" list="fornitori" maxLength={200} autoComplete="off" placeholder="Scegli dall'elenco o scrivine uno nuovo" className={field} />
+          <datalist id="fornitori">
+            {fornitori.map((nome) => (
+              <option key={nome} value={nome} />
+            ))}
+          </datalist>
         </label>
         <label className="block sm:col-span-2">
           <span className={label}>Nota</span>
@@ -44,35 +52,87 @@ export function ArrivoForm({ extra, oggi }: { extra: Extra[]; oggi: string }) {
   );
 }
 
-export function RettificaForm({ extra }: { extra: Extra[] }) {
+export type Giacente = { materiale: string; unita: string; giacenza: number };
+
+// "The app says X, I counted Y": the difference is shown before saving.
+export function CorreggiForm({ catalogo, giacenze, iniziale }: { catalogo: Catalogo; giacenze: Giacente[]; iniziale: Iniziale }) {
   const [state, action, pending] = useActionState(rettificaAction, null);
   const key = useChiave(state);
+  const [scelta, setScelta] = useState<Scelta | null>(null);
+  const [perChiave, setPerChiave] = useState(key);
+  // After saving, the fields start over.
+  if (perChiave !== key) {
+    setPerChiave(key);
+    setScelta(null);
+  }
+
+  const { materiale, unita, quantita } = scelta ?? { ...(iniziale ?? { materiale: "", unita: "" }), quantita: "" };
+  const scelto = Boolean(materiale) && materiale !== ALTRO;
+  const adesso = giacenze.find((row) => row.materiale === materiale && row.unita === unita)?.giacenza ?? 0;
+  const contate = numero(quantita);
+  const differenza = contate === null ? null : Math.round((contate - adesso) * 1000) / 1000;
 
   return (
     <form onSubmit={inviaCon(action)} className={box}>
       <div>
-        <h2 className="sottotitolo">Inventario</h2>
+        <h2 className="sottotitolo">Correggi giacenza</h2>
         <p className="mt-1 text-tenue">
-          Scrivi quanto c&apos;è davvero: la differenza dalla giacenza calcolata diventa una rettifica.
+          Usala quando il numero dell&apos;app non è quello vero. Scrivi quanto materiale c&apos;è adesso: alla differenza pensa l&apos;app.
         </p>
       </div>
-      <MaterialeCampi key={key} extra={extra} etichetta="Materiale contato" etichettaQuantita="Quantità contata" />
+      <MaterialeCampi
+        key={key}
+        catalogo={catalogo}
+        iniziale={iniziale}
+        etichetta="Materiale"
+        etichettaQuantita="Quanto ce n'è davvero?"
+        unitaPreferita={(nome) => giacenze.find((row) => row.materiale === nome)?.unita}
+        suCambio={setScelta}
+      />
+      {scelto && (
+        <p aria-live="polite" className="rounded-lg bg-fondo px-4 py-3">
+          Per l&apos;app adesso ce ne sono <strong className="cifra">{formatQuantita(adesso)} {unita}</strong>.
+          {differenza !== null && (
+            <span className="block font-semibold">
+              {differenza === 0
+                ? "È lo stesso numero: non serve correggere."
+                : `${differenza > 0 ? "Ne aggiungo" : "Ne tolgo"} ${formatQuantita(Math.abs(differenza))} ${unita}.`}
+            </span>
+          )}
+        </p>
+      )}
       <label key={`nota-${key}`} className="block">
-        <span className={label}>Nota</span>
-        <input name="nota" maxLength={500} placeholder="Es. Inventario di fine mese" className={field} />
+        <span className={label}>Motivo</span>
+        <input name="nota" maxLength={500} placeholder="Facoltativo, es. misurato in trincea" className={field} />
       </label>
       <Esito state={state} />
       <button disabled={pending} className={button}>
-        {pending ? "Salvataggio…" : "Aggiorna giacenza"}
+        {pending ? "Salvataggio…" : scelto && contate !== null ? `Correggi a ${formatQuantita(contate)} ${unita}` : "Correggi giacenza"}
       </button>
     </form>
   );
 }
 
+type Iniziale = { materiale: string; unita: string } | null;
+
 // Both forms stay closed until needed: the page is first of all the stock list.
-export function AzioniMagazzino({ extra, oggi }: { extra: Extra[]; oggi: string }) {
-  const [aperto, setAperto] = useState<"arrivo" | "inventario" | null>(null);
-  const alterna = (quale: "arrivo" | "inventario") => setAperto(aperto === quale ? null : quale);
+// Remount it (key) to open the correction of another material.
+export function AzioniMagazzino({
+  catalogo,
+  fornitori,
+  giacenze,
+  oggi,
+  correggi,
+}: {
+  catalogo: Catalogo;
+  fornitori: string[];
+  giacenze: Giacente[];
+  oggi: string;
+  /** Material whose "Correggi" was pressed in the list. */
+  correggi: Iniziale;
+}) {
+  const [aperto, setAperto] = useState<"arrivo" | "correggi" | null>(correggi ? "correggi" : null);
+  const alterna = (quale: "arrivo" | "correggi") => setAperto(aperto === quale ? null : quale);
 
   return (
     <div className="mb-6">
@@ -80,13 +140,17 @@ export function AzioniMagazzino({ extra, oggi }: { extra: Extra[]; oggi: string 
         <button type="button" aria-expanded={aperto === "arrivo"} onClick={() => alterna("arrivo")} className="azione">
           Registra arrivo
         </button>
-        <button type="button" aria-expanded={aperto === "inventario"} onClick={() => alterna("inventario")} className="secondario">
-          Fai inventario
+        <button type="button" aria-expanded={aperto === "correggi"} onClick={() => alterna("correggi")} className="secondario">
+          Correggi giacenza
         </button>
       </div>
       {aperto && (
         <div className="mt-4 max-w-2xl">
-          {aperto === "arrivo" ? <ArrivoForm extra={extra} oggi={oggi} /> : <RettificaForm extra={extra} />}
+          {aperto === "arrivo" ? (
+            <ArrivoForm catalogo={catalogo} fornitori={fornitori} oggi={oggi} />
+          ) : (
+            <CorreggiForm catalogo={catalogo} giacenze={giacenze} iniziale={correggi} />
+          )}
           <button type="button" onClick={() => setAperto(null)} className="mt-2 rounded-lg px-2 py-2 font-semibold text-notte hover:underline">
             Chiudi
           </button>

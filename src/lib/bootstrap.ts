@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { query } from "./db";
+import { CATEGORIE_INIZIALI, COLORI, MATERIALI_INIZIALI, UNITA_INIZIALI } from "./materiali";
 import { hashPassword } from "./password";
 
 const globalForBoot = globalThis as unknown as { sobarReady?: Promise<void> };
@@ -10,6 +11,30 @@ export const ACCOUNTS = [
   { username: "admin", nome: "Amministrazione", ruolo: "admin", env: "ADMIN_PASSWORD" },
   { username: "operatore", nome: "Operatore impianto", ruolo: "operatore", env: "OPERATORE_PASSWORD" },
 ] as const;
+
+// First start only: one statement, so it is done entirely or not at all.
+async function riempiElenchi() {
+  const voci = [
+    ...CATEGORIE_INIZIALI.map((nome, i) => ({ tipo: "categoria", nome, colore: COLORI[i] })),
+    ...UNITA_INIZIALI.map((nome) => ({ tipo: "unita", nome })),
+    ...MATERIALI_INIZIALI.map(({ nome, unita, gruppo }) => ({ tipo: "materiale", nome, unita, categoria: gruppo })),
+  ];
+  await query(
+    `INSERT INTO voci (tipo, nome, unita, categoria, colore)
+     SELECT tipo, nome, unita, categoria, colore FROM (
+       SELECT 0 AS parte, n, x.tipo, x.nome, x.unita, x.categoria, x.colore
+       FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS e(v, n),
+            jsonb_to_record(e.v) AS x(tipo text, nome text, unita text, categoria text, colore text)
+       UNION ALL
+       SELECT 1, 0, 'fornitore', f.fornitore, NULL, NULL, NULL
+       FROM (SELECT DISTINCT trim(fornitore) AS fornitore FROM movimenti WHERE trim(fornitore) <> '') f
+     ) tutte
+     WHERE NOT EXISTS (SELECT 1 FROM voci)
+     ORDER BY parte, n, nome
+     ON CONFLICT DO NOTHING`,
+    [JSON.stringify(voci)]
+  );
+}
 
 async function setup() {
   await query(`
@@ -63,7 +88,20 @@ async function setup() {
       minimo NUMERIC(12, 3) NOT NULL,
       PRIMARY KEY (materiale, unita)
     );
+    -- The lists offered in the forms, managed in /elenchi. unita and categoria are the names of
+    -- other entries; loads and movements keep names too, so renaming updates them all.
+    CREATE TABLE IF NOT EXISTS voci (
+      id SERIAL PRIMARY KEY,
+      tipo TEXT NOT NULL CHECK (tipo IN ('materiale', 'categoria', 'unita', 'fornitore')),
+      nome TEXT NOT NULL,
+      unita TEXT,
+      categoria TEXT,
+      colore TEXT,
+      attivo BOOLEAN NOT NULL DEFAULT true
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS voci_nome_idx ON voci (tipo, lower(nome));
   `);
+  await riempiElenchi();
 
   for (const account of ACCOUNTS) {
     const password = process.env[account.env];

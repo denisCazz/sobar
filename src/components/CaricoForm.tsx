@@ -6,20 +6,20 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { Quantita } from "@/lib/carichi";
 import { formatGiorno, formatQuantita, isoDay } from "@/lib/format";
 import { leggiRiga, numero } from "@/lib/input";
-import { COLORE_GRUPPO, GRUPPI, MATERIALI, UNITA, gruppoDi, isUnita, normalizza, type Unita } from "@/lib/materiali";
-import type { Extra } from "./MaterialeCampi";
+import { coloreDi, gruppiProposti, materialeNoto, normalizza, unitaAttive, unitaDi, type Catalogo } from "@/lib/materiali";
+import { SceltaUnita } from "./MaterialeCampi";
 import { cambiaCoda, invia, leggiCoda, nuovaChiave, type InAttesa } from "./coda";
 
 type Avviso = { tipo: "ok" | "attesa" | "errore"; testo: string };
 
 export function CaricoForm({
   utente,
-  extra,
+  catalogo,
   rapidi,
   quantita: ultime,
 }: {
   utente: number;
-  extra: Extra[];
+  catalogo: Catalogo;
   rapidi: string[];
   /** Last quantities of each material. */
   quantita: Record<string, Quantita[]>;
@@ -27,7 +27,7 @@ export function CaricoForm({
   const router = useRouter();
   const [materiale, setMateriale] = useState("");
   const [quantita, setQuantita] = useState("");
-  const [unita, setUnita] = useState<Unita>("t");
+  const [unita, setUnita] = useState(() => unitaAttive(catalogo)[0]);
   const [quando, setQuando] = useState<{ giorno: string; ora: string } | null>(null);
   const [avviso, setAvviso] = useState<Avviso | null>(null);
   const [invio, setInvio] = useState(false);
@@ -82,8 +82,8 @@ export function CaricoForm({
   function scegli(nome: string) {
     setMateriale(nome);
     setAvviso(null);
-    const solita = ultime[nome]?.[0]?.unita ?? MATERIALI.find((item) => item.nome === nome)?.unita ?? extra.find((item) => item.materiale === nome)?.unita;
-    if (solita && isUnita(solita)) setUnita(solita);
+    const solita = ultime[nome]?.[0]?.unita ?? unitaDi(catalogo, nome);
+    if (solita) setUnita(solita);
     foglio.current?.close();
   }
 
@@ -99,7 +99,7 @@ export function CaricoForm({
     campi.set("materiale", materiale);
     campi.set("quantita", quantita);
     campi.set("unita", unita);
-    const riga = leggiRiga(campi);
+    const riga = leggiRiga(campi, catalogo);
     if ("errore" in riga) return mostra({ tipo: "errore", testo: riga.errore });
     if (quando && (!quando.giorno || !quando.ora)) return mostra({ tipo: "errore", testo: "Indica giorno e ora, oppure scegli Adesso." });
 
@@ -191,7 +191,7 @@ export function CaricoForm({
                 type="button"
                 aria-pressed={materiale === nome}
                 onClick={() => scegli(nome)}
-                style={{ borderLeftColor: COLORE_GRUPPO[gruppoDi(nome)] }}
+                style={{ borderLeftColor: coloreDi(catalogo, nome) }}
                 className={`min-h-14 rounded-lg border-l-[6px] px-3 py-1.5 text-left font-semibold leading-tight [overflow-wrap:anywhere] ${
                   materiale === nome ? "bg-notte text-white" : "bg-fondo"
                 }`}
@@ -219,17 +219,7 @@ export function CaricoForm({
               onChange={(event) => setQuantita(event.target.value.replace(/[^\d.,]/g, ""))}
               className="campo cifra !mt-0 !h-14 min-w-0 flex-1 !text-3xl"
             />
-            <div role="radiogroup" aria-label="Unità di misura" className="flex h-14 shrink-0 gap-1 rounded-lg bg-fondo p-1">
-              {UNITA.map((item) => (
-                <label
-                  key={item}
-                  className={`grid min-w-12 cursor-pointer place-items-center rounded-md px-2 text-lg font-semibold has-focus-visible:outline-3 has-focus-visible:outline-notte ${unita === item ? "bg-notte text-white" : ""}`}
-                >
-                  <input type="radio" name="unita" value={item} checked={unita === item} onChange={() => setUnita(item)} className="sr-only" />
-                  {item}
-                </label>
-              ))}
-            </div>
+            <SceltaUnita catalogo={catalogo} unita={unita} cambia={setUnita} />
           </div>
           {ultime[materiale] && (
             <div role="group" aria-label="Ultime quantità" className="mt-2 flex flex-wrap items-center gap-2">
@@ -240,7 +230,7 @@ export function CaricoForm({
                   type="button"
                   onClick={() => {
                     setQuantita(String(voce.quantita).replace(".", ","));
-                    if (isUnita(voce.unita)) setUnita(voce.unita);
+                    setUnita(voce.unita);
                   }}
                   className="cifra min-h-11 rounded-lg bg-fondo px-3"
                 >
@@ -288,18 +278,14 @@ export function CaricoForm({
         </button>
       </form>
 
-      <Elenco foglio={foglio} extra={extra} scegli={scegli} />
+      <Elenco foglio={foglio} catalogo={catalogo} scegli={scegli} />
     </div>
   );
 }
 
 // The full list of materials, with large rows; at the end a field for what is missing.
-function Elenco({ foglio, extra, scegli }: { foglio: React.RefObject<HTMLDialogElement | null>; extra: Extra[]; scegli: (nome: string) => void }) {
+function Elenco({ foglio, catalogo, scegli }: { foglio: React.RefObject<HTMLDialogElement | null>; catalogo: Catalogo; scegli: (nome: string) => void }) {
   const [altro, setAltro] = useState("");
-  const gruppi = [
-    ...GRUPPI.map((gruppo) => ({ gruppo, nomi: MATERIALI.filter((item) => item.gruppo === gruppo).map((item) => item.nome) })),
-    { gruppo: "Scritti a mano in passato", nomi: extra.map((item) => item.materiale) },
-  ];
   return (
     <dialog ref={foglio} aria-labelledby="titolo-elenco" className="foglio" onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}>
       <div className="sticky top-0 flex items-center justify-between border-b border-linea bg-white py-2 pl-4 pr-2">
@@ -313,7 +299,7 @@ function Elenco({ foglio, extra, scegli }: { foglio: React.RefObject<HTMLDialogE
             event.preventDefault();
             const nome = normalizza(altro);
             if (!nome) return;
-            scegli(MATERIALI.find((item) => item.nome.toLowerCase() === nome.toLowerCase())?.nome ?? nome);
+            scegli(materialeNoto(catalogo, nome)?.nome ?? nome);
             setAltro("");
           }}
         >
@@ -325,23 +311,21 @@ function Elenco({ foglio, extra, scegli }: { foglio: React.RefObject<HTMLDialogE
             </span>
           </label>
         </form>
-        {gruppi.map(({ gruppo, nomi }) =>
-          nomi.length ? (
-            <section key={gruppo} className="mt-4">
-              <h3 className="flex items-center gap-2 text-sm font-semibold text-tenue">
-                <span aria-hidden className="h-3 w-3 rounded-sm" style={{ background: COLORE_GRUPPO[gruppo] ?? COLORE_GRUPPO["Fuori elenco"] }} />
-                {gruppo}
-              </h3>
-              <ul className="divide-y divide-linea">
-                {nomi.map((nome) => (
-                  <li key={nome}>
-                    <button type="button" onClick={() => scegli(nome)} className="min-h-13 w-full py-2 text-left text-lg font-semibold">{nome}</button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null
-        )}
+        {gruppiProposti(catalogo).map((gruppo) => (
+          <section key={gruppo.nome} className="mt-4">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-tenue">
+              <span aria-hidden className="h-3 w-3 rounded-sm" style={{ background: gruppo.colore }} />
+              {gruppo.nome}
+            </h3>
+            <ul className="divide-y divide-linea">
+              {gruppo.materiali.map((nome) => (
+                <li key={nome}>
+                  <button type="button" onClick={() => scegli(nome)} className="min-h-13 w-full py-2 text-left text-lg font-semibold">{nome}</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
     </dialog>
   );

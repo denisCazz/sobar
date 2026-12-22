@@ -1,21 +1,30 @@
 import { TriangleAlert } from "lucide-react";
+import Link from "next/link";
 import { ConfermaElimina } from "@/components/ConfermaElimina";
 import { AzioniMagazzino } from "@/components/MagazzinoForms";
 import { eliminaMovimentoAction, scortaMinimaAction } from "@/lib/actions";
 import { requirePage } from "@/lib/auth";
-import { materialiAggiuntivi } from "@/lib/carichi";
+import { getCatalogo, listFornitori } from "@/lib/catalogo";
 import { formatGiorno, formatQuantita, isoDay } from "@/lib/format";
 import { listGiacenze, listMovimenti, stato, type Giacenza } from "@/lib/magazzino";
-import { COLORE_GRUPPO, gruppoDi } from "@/lib/materiali";
+import { coloreDi } from "@/lib/materiali";
 
 export const dynamic = "force-dynamic";
 
 const PESO = { negativa: 0, sotto: 1, ok: 2 };
 const AVVISO = { negativa: "Giacenza negativa: manca un arrivo", sotto: "Sotto la scorta minima", ok: null };
 
-export default async function MagazzinoPage() {
+export default async function MagazzinoPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requirePage("admin");
-  const [giacenze, movimenti, extra] = await Promise.all([listGiacenze(), listMovimenti(), materialiAggiuntivi()]);
+  const [params, giacenze, movimenti, catalogo, fornitori] = await Promise.all([
+    searchParams,
+    listGiacenze(),
+    listMovimenti(),
+    getCatalogo(),
+    listFornitori(),
+  ]);
+  const daCorreggere = giacenze.find((row) => row.materiale === params.correggi && row.unita === params.unita);
+  const correggi = daCorreggere ? { materiale: daCorreggere.materiale, unita: daCorreggere.unita } : null;
   // What needs attention comes first.
   const ordinate = [...giacenze].sort((a, b) => PESO[stato(a)] - PESO[stato(b)]);
   const allarmi = giacenze.filter((row) => stato(row) !== "ok").length;
@@ -26,23 +35,30 @@ export default async function MagazzinoPage() {
       <p className="mb-5 mt-1.5 text-tenue">
         {allarmi > 0
           ? `${allarmi} ${allarmi === 1 ? "materiale" : "materiali"} da controllare, in cima all'elenco.`
-          : "La giacenza è quello che è arrivato, meno quello che è stato caricato, corretta dagli inventari."}
+          : "La giacenza è quello che è arrivato, meno quello che è stato caricato, più o meno le tue correzioni."}
       </p>
 
-      <AzioniMagazzino extra={extra} oggi={isoDay(new Date())} />
+      <AzioniMagazzino
+        key={correggi ? `${correggi.materiale}-${correggi.unita}` : "chiuso"}
+        catalogo={catalogo}
+        fornitori={fornitori}
+        giacenze={giacenze.map(({ materiale, unita, giacenza }) => ({ materiale, unita, giacenza }))}
+        oggi={isoDay(new Date())}
+        correggi={correggi}
+      />
 
       {giacenze.length === 0 ? (
         <p className="pannello p-6 text-tenue">Il magazzino è vuoto. Registra il primo arrivo per iniziare a vedere le giacenze.</p>
       ) : (
         <ul className="pannello divide-y divide-linea">
           {ordinate.map((row) => (
-            <Scorta key={`${row.materiale}-${row.unita}`} row={row} />
+            <Scorta key={`${row.materiale}-${row.unita}`} row={row} colore={coloreDi(catalogo, row.materiale)} />
           ))}
         </ul>
       )}
 
       <section className="mt-10">
-        <h2 className="sottotitolo mb-3">Arrivi e rettifiche</h2>
+        <h2 className="sottotitolo mb-3">Arrivi e correzioni</h2>
         {movimenti.length === 0 ? (
           <p className="pannello p-6 text-tenue">Ancora nessun movimento.</p>
         ) : (
@@ -53,7 +69,7 @@ export default async function MagazzinoPage() {
                 <span className="min-w-0 font-semibold leading-snug">
                   {row.materiale}
                   <span className="block text-sm font-normal text-tenue">
-                    {row.tipo === "arrivo" ? "Arrivo" : "Rettifica"}
+                    {row.tipo === "arrivo" ? "Arrivo" : "Correzione"}
                     <span className="sm:hidden"> del {formatGiorno(row.data)}</span>
                   </span>
                 </span>
@@ -74,7 +90,7 @@ export default async function MagazzinoPage() {
   );
 }
 
-function Scorta({ row }: { row: Giacenza }) {
+function Scorta({ row, colore }: { row: Giacenza; colore: string }) {
   const s = stato(row);
   const entrato = row.arrivi + row.rettifiche;
   // The bar is the share still there of all that came in; the notch is the minimum stock.
@@ -102,12 +118,12 @@ function Scorta({ row }: { row: Giacenza }) {
       <div className="flex items-center gap-5">
         <div className="min-w-0 flex-1">
           <div className="relative h-3 rounded bg-fondo">
-            <span aria-hidden className="absolute inset-y-0 left-0 rounded" style={{ width: `${quota}%`, background: COLORE_GRUPPO[gruppoDi(row.materiale)] }} />
+            <span aria-hidden className="absolute inset-y-0 left-0 rounded" style={{ width: `${quota}%`, background: colore }} />
             {tacca !== null && <span aria-hidden className="absolute -inset-y-1 w-0.5 bg-inchiostro" style={{ left: `${tacca}%` }} />}
           </div>
           <p className="mt-1.5 text-sm tabular-nums text-tenue">
             Arrivi {formatQuantita(row.arrivi)} {row.unita}, caricati {formatQuantita(row.caricato)} {row.unita}
-            {row.rettifiche !== 0 && `, inventario ${row.rettifiche > 0 ? "+" : ""}${formatQuantita(row.rettifiche)} ${row.unita}`}
+            {row.rettifiche !== 0 && `, correzioni ${row.rettifiche > 0 ? "+" : ""}${formatQuantita(row.rettifiche)} ${row.unita}`}
           </p>
           {AVVISO[s] && (
             <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-allarme">
@@ -120,6 +136,7 @@ function Scorta({ row }: { row: Giacenza }) {
         </p>
       </div>
 
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <form action={scortaMinimaAction} className="flex items-center gap-2 text-sm">
         <input type="hidden" name="materiale" value={row.materiale} />
         <input type="hidden" name="unita" value={row.unita} />
@@ -135,6 +152,14 @@ function Scorta({ row }: { row: Giacenza }) {
         </label>
         <button className="rounded-lg px-2 py-2 font-semibold text-notte hover:bg-fondo">Salva</button>
       </form>
+      <Link
+        href={`/magazzino?${new URLSearchParams({ correggi: row.materiale, unita: row.unita })}`}
+        aria-label={`Correggi la giacenza di ${row.materiale}`}
+        className="secondario text-sm"
+      >
+        Correggi
+      </Link>
+      </div>
     </li>
   );
 }

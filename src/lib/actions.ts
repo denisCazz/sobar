@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { SESSION_COOKIE, apriSessione, requireUser } from "./auth";
 import { ensureReady } from "./bootstrap";
+import { getCatalogo } from "./catalogo";
 import { query } from "./db";
 import { formatQuantita } from "./format";
 import { data, leggiRiga, numero, testo } from "./input";
@@ -54,7 +55,7 @@ export type CaricoState = { ok: boolean; messaggio: string; at: number } | null;
 export async function registraArrivoAction(_state: CaricoState, formData: FormData): Promise<CaricoState> {
   const user = await requireUser("admin");
   await ensureReady();
-  const riga = leggiRiga(formData);
+  const riga = leggiRiga(formData, await getCatalogo());
   if ("errore" in riga) return { ok: false, messaggio: riga.errore, at: Date.now() };
   await query(
     `INSERT INTO movimenti (data, tipo, materiale, fuori_elenco, quantita, unita, fornitore, documento, nota, utente_nome)
@@ -71,6 +72,9 @@ export async function registraArrivoAction(_state: CaricoState, formData: FormDa
       user.nome,
     ]
   );
+  // A new supplier is offered the next time.
+  const fornitore = testo(formData.get("fornitore"));
+  if (fornitore) await query(`INSERT INTO voci (tipo, nome) VALUES ('fornitore', $1) ON CONFLICT DO NOTHING`, [fornitore]);
   revalidatePath("/magazzino");
   return {
     ok: true,
@@ -84,22 +88,22 @@ export async function registraArrivoAction(_state: CaricoState, formData: FormDa
 export async function rettificaAction(_state: CaricoState, formData: FormData): Promise<CaricoState> {
   const user = await requireUser("admin");
   await ensureReady();
-  const riga = leggiRiga(formData, { zeroOk: true });
+  const riga = leggiRiga(formData, await getCatalogo(), { zeroOk: true });
   if ("errore" in riga) return { ok: false, messaggio: riga.errore, at: Date.now() };
   const attuale = await giacenzaDi(riga.materiale, riga.unita);
   const differenza = Math.round((riga.quantita - attuale) * 1000) / 1000;
   if (differenza === 0) {
-    return { ok: true, messaggio: `La giacenza di ${riga.materiale} era già ${formatQuantita(attuale)} ${riga.unita}.`, at: Date.now() };
+    return { ok: true, messaggio: `Nessuna correzione: ${riga.materiale} era già a ${formatQuantita(attuale)} ${riga.unita}.`, at: Date.now() };
   }
   await query(
     `INSERT INTO movimenti (tipo, materiale, fuori_elenco, quantita, unita, nota, utente_nome)
      VALUES ('rettifica', $1, $2, $3, $4, $5, $6)`,
-    [riga.materiale, riga.fuoriElenco, differenza, riga.unita, testo(formData.get("nota"), 500) || "Inventario", user.nome]
+    [riga.materiale, riga.fuoriElenco, differenza, riga.unita, testo(formData.get("nota"), 500) || null, user.nome]
   );
   revalidatePath("/magazzino");
   return {
     ok: true,
-    messaggio: `Giacenza di ${riga.materiale} portata a ${formatQuantita(riga.quantita)} ${riga.unita} (${differenza > 0 ? "+" : ""}${formatQuantita(differenza)}).`,
+    messaggio: `Fatto: ora ${riga.materiale} è a ${formatQuantita(riga.quantita)} ${riga.unita} (${differenza > 0 ? "aggiunte" : "tolte"} ${formatQuantita(Math.abs(differenza))} ${riga.unita}).`,
     at: Date.now(),
   };
 }
@@ -116,7 +120,7 @@ export async function scortaMinimaAction(formData: FormData) {
   await requireUser("admin");
   const materiale = testo(formData.get("materiale"), 120);
   const unita = String(formData.get("unita") || "");
-  if (!materiale || !isUnita(unita)) return;
+  if (!materiale || !isUnita(await getCatalogo(), unita)) return;
   const minimo = numero(formData.get("minimo"));
   if (minimo === null || minimo <= 0) {
     await query(`DELETE FROM scorte_minime WHERE materiale = $1 AND unita = $2`, [materiale, unita]);
