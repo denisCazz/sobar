@@ -80,6 +80,8 @@ async function setup() {
       nota TEXT,
       utente_nome TEXT NOT NULL
     );
+    -- Who registered it, so that an operator can undo their own arrival (null on older rows).
+    ALTER TABLE movimenti ADD COLUMN IF NOT EXISTS utente_id INTEGER REFERENCES utenti(id) ON DELETE SET NULL;
     CREATE INDEX IF NOT EXISTS movimenti_data_idx ON movimenti (data DESC, id DESC);
     -- Optional minimum stock per material: below it the stock is flagged.
     CREATE TABLE IF NOT EXISTS scorte_minime (

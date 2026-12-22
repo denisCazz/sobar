@@ -12,15 +12,18 @@ const VOCI = [
   { href: "/persone", label: "Persone", Icona: UsersRound },
 ];
 
+const VOCI_OPERATORE = ["/carico", "/magazzino"].map((href) => VOCI.find((voce) => voce.href === href)!);
+
 // In the header on large screens, at the bottom within thumb reach on phones.
-export function Nav() {
+export function Nav({ admin }: { admin: boolean }) {
   const path = usePathname();
+  const voci = admin ? VOCI : VOCI_OPERATORE;
   return (
     <nav
       aria-label="Sezioni"
-      className="su-notte fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 bg-notte-scuro pb-[env(safe-area-inset-bottom)] text-white md:static md:flex md:gap-1 md:bg-transparent md:pb-0"
+      className={`su-notte fixed inset-x-0 bottom-0 z-20 grid ${admin ? "grid-cols-5" : "grid-cols-2"} bg-notte-scuro pb-[env(safe-area-inset-bottom)] text-white md:static md:flex md:gap-1 md:bg-transparent md:pb-0`}
     >
-      {VOCI.map(({ href, label, Icona }) => {
+      {voci.map(({ href, label, Icona }) => {
         const attiva = path.startsWith(href);
         return (
           <Link

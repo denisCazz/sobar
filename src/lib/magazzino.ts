@@ -24,6 +24,8 @@ export type Movimento = {
   documento: string | null;
   nota: string | null;
   utente_nome: string;
+  utente_id: number | null;
+  created_at: string;
 };
 
 // Book stock per material and unit: arrivals + adjustments - loads.
@@ -78,7 +80,7 @@ export async function listMovimenti(limit = 200) {
   await ensureReady();
   const result = await query<Movimento>(
     `SELECT id, to_char(data, 'YYYY-MM-DD') AS data, tipo, materiale, quantita::float8 AS quantita, unita,
-            fornitore, documento, nota, utente_nome
+            fornitore, documento, nota, utente_nome, utente_id, created_at
      FROM movimenti ORDER BY data DESC, id DESC LIMIT ${Math.max(1, Math.floor(limit))}`
   );
   return result.rows;

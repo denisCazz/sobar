@@ -50,16 +50,16 @@ export async function logoutAction() {
 
 export type CaricoState = { ok: boolean; messaggio: string; at: number } | null;
 
-// --- magazzino (solo admin) ---
+// --- magazzino: gli operatori registrano gli arrivi, il resto è solo admin ---
 
 export async function registraArrivoAction(_state: CaricoState, formData: FormData): Promise<CaricoState> {
-  const user = await requireUser("admin");
+  const user = await requireUser();
   await ensureReady();
   const riga = leggiRiga(formData, await getCatalogo());
   if ("errore" in riga) return { ok: false, messaggio: riga.errore, at: Date.now() };
   await query(
-    `INSERT INTO movimenti (data, tipo, materiale, fuori_elenco, quantita, unita, fornitore, documento, nota, utente_nome)
-     VALUES (COALESCE($1::date, (now() AT TIME ZONE 'Europe/Rome')::date), 'arrivo', $2, $3, $4, $5, $6, $7, $8, $9)`,
+    `INSERT INTO movimenti (data, tipo, materiale, fuori_elenco, quantita, unita, fornitore, documento, nota, utente_nome, utente_id)
+     VALUES (COALESCE($1::date, (now() AT TIME ZONE 'Europe/Rome')::date), 'arrivo', $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [
       data(formData.get("data")),
       riga.materiale,
@@ -70,6 +70,7 @@ export async function registraArrivoAction(_state: CaricoState, formData: FormDa
       testo(formData.get("documento"), 60),
       testo(formData.get("nota"), 500),
       user.nome,
+      user.id,
     ]
   );
   // A new supplier is offered the next time.
@@ -109,10 +110,18 @@ export async function rettificaAction(_state: CaricoState, formData: FormData): 
 }
 
 export async function eliminaMovimentoAction(formData: FormData) {
-  await requireUser("admin");
+  const user = await requireUser();
   const id = Number(formData.get("id"));
   if (!id) return;
-  await query(`DELETE FROM movimenti WHERE id = $1`, [id]);
+  if (user.ruolo === "admin") {
+    await query(`DELETE FROM movimenti WHERE id = $1`, [id]);
+  } else {
+    await query(
+      `DELETE FROM movimenti
+       WHERE id = $1 AND tipo = 'arrivo' AND utente_id = $2 AND created_at > now() - make_interval(mins => $3)`,
+      [id, user.id, ANNULLA_MINUTI]
+    );
+  }
   revalidatePath("/magazzino");
 }
 

@@ -8,17 +8,16 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requirePage();
-  const admin = user.ruolo === "admin";
 
   return (
-    <div className={`min-h-screen ${admin ? "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}>
+    <div className="min-h-screen pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
       <header className="sticky top-0 z-20 bg-notte-scuro text-white">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-6 px-4">
           <Link href="/" className="flex items-center gap-2.5">
             <img src="/logo-franchina.png" alt="" className="h-9 w-9 object-contain" />
             <span className="text-lg font-bold [font-stretch:112%]">Sobar Energia</span>
           </Link>
-          {admin && <Nav />}
+          <Nav admin={user.ruolo === "admin"} />
           <form action={logoutAction} className="flex items-center gap-3 text-sm">
             <span className="hidden text-[#c3cee6] lg:inline">{user.nome}</span>
             <button className="-mr-2 inline-flex items-center gap-1.5 rounded-lg p-2 font-semibold hover:bg-white/10">
