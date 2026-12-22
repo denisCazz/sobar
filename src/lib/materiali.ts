@@ -7,6 +7,9 @@ export const ALTRO = "__altro__";
 // An operator can undo a load of theirs for this long; the admin always can.
 export const ANNULLA_MINUTI = 15;
 
+// How far back the time of a load can be set.
+export const GIORNI_INDIETRO = 31;
+
 export const UNITA = ["t", "m³", "kg"] as const;
 export type Unita = (typeof UNITA)[number];
 

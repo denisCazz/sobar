@@ -49,27 +49,6 @@ export async function logoutAction() {
 
 export type CaricoState = { ok: boolean; messaggio: string; at: number } | null;
 
-export async function registraCaricoAction(_state: CaricoState, formData: FormData): Promise<CaricoState> {
-  const user = await requireUser();
-  await ensureReady();
-  const riga = leggiRiga(formData);
-  if ("errore" in riga) return { ok: false, messaggio: riga.errore, at: Date.now() };
-
-  await query(
-    `INSERT INTO carichi (materiale, fuori_elenco, quantita, unita, utente_id, utente_nome)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
-    [riga.materiale, riga.fuoriElenco, riga.quantita, riga.unita, user.id, user.nome]
-  );
-  revalidatePath("/carico");
-  revalidatePath("/storico");
-  revalidatePath("/magazzino");
-  return {
-    ok: true,
-    messaggio: `Registrato: ${formatQuantita(riga.quantita)} ${riga.unita} di ${riga.materiale}.`,
-    at: Date.now(),
-  };
-}
-
 // --- magazzino (solo admin) ---
 
 export async function registraArrivoAction(_state: CaricoState, formData: FormData): Promise<CaricoState> {
@@ -162,7 +141,7 @@ export async function annullaCaricoAction(formData: FormData) {
       `DELETE FROM carichi
        WHERE id = $1
          AND utente_id = $2
-         AND created_at > now() - make_interval(mins => $3)`,
+         AND COALESCE(registrato_at, created_at) > now() - make_interval(mins => $3)`,
       [id, user.id, ANNULLA_MINUTI]
     );
   }

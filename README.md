@@ -2,10 +2,13 @@
 
 Registro di cosa viene caricato nell'impianto biogas di Sobar Energia (Gruppo Franchina).
 
-- **operatore**: una schermata, pensata per il telefono, in cui sceglie il materiale da un
-  elenco (insilati, effluenti, sottoprodotti, additivi) oppure lo scrive a mano se non c'è,
-  e indica quantità e unità (t, m³, kg). Vede i suoi carichi del giorno e può annullarne uno
-  entro 15 minuti.
+- **operatore**: una schermata, pensata per il telefono, con cosa (i materiali più usati a un
+  tocco, gli altri in elenco o scritti a mano), quanto (con le ultime quantità già pronte) e
+  quando (adesso, oppure un orario fino a 31 giorni indietro). Vede i suoi carichi del giorno e
+  può annullarne uno entro 15 minuti. La tramoggia è una sola, quindi il digestore non si sceglie.
+- **senza linea**: se la pagina è già aperta il carico resta sul telefono e parte da solo quando
+  torna la connessione, con l'ora giusta e senza doppioni (`/api/carichi`, colonna `chiave`).
+- **sul telefono**: dal browser, "Aggiungi a schermata Home" la apre come un'app.
 - **admin**: lo storico di tutti i carichi, con filtri per periodo, materiale e operatore,
   totali per materiale e download CSV. Può eliminare qualunque carico e registrarne di nuovi.
 - **admin → magazzino**: giacenza di ogni materiale (arrivi + rettifiche − carichi), arrivi con

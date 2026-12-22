@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useRef, useState, type FormEvent } from "react";
-import { ALTRO, COLORE_GRUPPO, GRUPPI, MATERIALI, UNITA, type Unita, gruppoDi, isUnita } from "@/lib/materiali";
+import { ALTRO, GRUPPI, MATERIALI, UNITA, type Unita, isUnita } from "@/lib/materiali";
 
 export const label = "etichetta";
 export const field = "campo";
@@ -31,11 +31,8 @@ export function MaterialeCampi({
   extra,
   etichetta = "Cosa carichi",
   etichettaQuantita = "Quantità",
-  rapidi = [],
 }: {
   extra: Extra[];
-  /** Materials shown as one-tap buttons above the full list. */
-  rapidi?: string[];
   etichetta?: string;
   etichettaQuantita?: string;
 }) {
@@ -55,26 +52,8 @@ export function MaterialeCampi({
 
   return (
     <>
-      {rapidi.length > 0 && (
-        <div role="group" aria-label="I materiali che carichi di più" className="grid grid-cols-2 gap-2">
-          {rapidi.map((nome) => (
-            <button
-              key={nome}
-              type="button"
-              aria-pressed={scelta === nome}
-              onClick={() => scegli(nome)}
-              style={{ borderLeftColor: COLORE_GRUPPO[gruppoDi(nome)] }}
-              className={`min-h-16 rounded-lg border-l-[6px] px-3 py-2 text-left font-semibold leading-tight ${
-                scelta === nome ? "bg-notte text-white" : "bg-fondo hover:bg-[#dfe6f1]"
-              }`}
-            >
-              {nome}
-            </button>
-          ))}
-        </div>
-      )}
       <label className="block">
-        <span className={label}>{rapidi.length > 0 ? "Oppure scegli dall'elenco" : etichetta}</span>
+        <span className={label}>{etichetta}</span>
         <select name="materiale" required value={scelta} onChange={(event) => scegli(event.target.value)} className={field}>
           <option value="">
             Scegli il materiale…
