@@ -1,13 +1,14 @@
 "use client";
 
-import { ChartColumn, PackagePlus, UsersRound, Warehouse } from "lucide-react";
+import { ChartColumn, ListChecks, PackagePlus, UsersRound, Warehouse } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const VOCI = [
   { href: "/storico", label: "Storico", Icona: ChartColumn },
   { href: "/magazzino", label: "Magazzino", Icona: Warehouse },
-  { href: "/carico", label: "Nuovo carico", Icona: PackagePlus },
+  { href: "/carico", label: "Carico", Icona: PackagePlus },
+  { href: "/elenchi", label: "Elenchi", Icona: ListChecks },
   { href: "/persone", label: "Persone", Icona: UsersRound },
 ];
 
@@ -17,7 +18,7 @@ export function Nav() {
   return (
     <nav
       aria-label="Sezioni"
-      className="su-notte fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 bg-notte-scuro pb-[env(safe-area-inset-bottom)] text-white md:static md:flex md:gap-1 md:bg-transparent md:pb-0"
+      className="su-notte fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 bg-notte-scuro pb-[env(safe-area-inset-bottom)] text-white md:static md:flex md:gap-1 md:bg-transparent md:pb-0"
     >
       {VOCI.map(({ href, label, Icona }) => {
         const attiva = path.startsWith(href);

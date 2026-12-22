@@ -15,8 +15,9 @@ import {
   type Carico,
   type Filtri,
 } from "@/lib/carichi";
+import { getCatalogo } from "@/lib/catalogo";
 import { formatGiornoEsteso, formatQuantita, formatTime, isoDay } from "@/lib/format";
-import { COLORE_GRUPPO, gruppoDi } from "@/lib/materiali";
+import { coloreDi, ordinaUnita } from "@/lib/materiali";
 
 export const dynamic = "force-dynamic";
 
@@ -56,17 +57,19 @@ export default async function StoricoPage({
   const fine = filtri.al ?? oggi;
   const perMese = (Date.parse(fine) - Date.parse(inizio)) / GIORNO > 62;
 
-  const [righe, totale, totali, serie, opzioni] = await Promise.all([
+  const [righe, totale, totali, serie, opzioni, catalogo] = await Promise.all([
     listCarichi(filtri, LIMITE),
     countCarichi(filtri),
     totaliPerMateriale(filtri),
     andamento(filtri, perMese),
     opzioniFiltri(),
+    getCatalogo(),
   ]);
   const query = qs(filtri);
   const periodi = periodiTra(inizio, fine, perMese);
-  const conGrafico = ["t", "m³"].filter((unita) => serie.some((riga) => riga.unita === unita));
-  const unitaPresenti = ["t", "m³", "kg"].filter((unita) => totali.some((riga) => riga.unita === unita));
+  const unitaPresenti = ordinaUnita(catalogo, totali.map((riga) => riga.unita));
+  // Kilograms are the additives: small amounts, the totals are enough.
+  const conGrafico = unitaPresenti.filter((unita) => unita !== "kg");
 
   const perGiorno = new Map<string, Carico[]>();
   for (const riga of righe) {
@@ -146,7 +149,7 @@ export default async function StoricoPage({
             {conGrafico.length > 0 && (
               <section className="pannello space-y-8 p-4 sm:p-6">
                 {conGrafico.map((unita) => (
-                  <Andamento key={unita} righe={serie} periodi={periodi} unita={unita} />
+                  <Andamento key={unita} catalogo={catalogo} righe={serie} periodi={periodi} unita={unita} />
                 ))}
               </section>
             )}
@@ -163,7 +166,7 @@ export default async function StoricoPage({
                           <span>{riga.materiale}</span>
                           <span className="cifra shrink-0">{formatQuantita(riga.totale)} {riga.unita}</span>
                         </p>
-                        <span aria-hidden className="mt-1 block h-2 rounded-r" style={{ width: `${Math.max(1, (riga.totale / massimo) * 100)}%`, background: COLORE_GRUPPO[gruppoDi(riga.materiale)] }} />
+                        <span aria-hidden className="mt-1 block h-2 rounded-r" style={{ width: `${Math.max(1, (riga.totale / massimo) * 100)}%`, background: coloreDi(catalogo, riga.materiale) }} />
                       </li>
                     ))}
                   </ul>
@@ -182,7 +185,7 @@ export default async function StoricoPage({
                 <ul className="pannello divide-y divide-linea">
                   {carichi.map((riga) => (
                     <li key={riga.id} className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-x-3 px-3 py-2 sm:grid-cols-[auto_3.5rem_1.6fr_1fr_8rem_auto] sm:px-4">
-                      <span aria-hidden className="h-8 w-1.5 rounded-full" style={{ background: COLORE_GRUPPO[gruppoDi(riga.materiale)] }} />
+                      <span aria-hidden className="h-8 w-1.5 rounded-full" style={{ background: coloreDi(catalogo, riga.materiale) }} />
                       <span className="hidden tabular-nums text-tenue sm:block">{formatTime(riga.created_at)}</span>
                       <span className="min-w-0 font-semibold leading-snug">
                         {riga.materiale}

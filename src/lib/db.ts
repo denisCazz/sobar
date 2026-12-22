@@ -22,3 +22,25 @@ export async function query<T = Record<string, unknown>>(text: string, params?: 
   const result = await getPool().query(text, params);
   return { rows: result.rows as T[], rowCount: result.rowCount };
 }
+
+type Esegui = typeof query;
+
+// All or nothing: used when one change touches several tables.
+export async function transazione<T>(lavoro: (esegui: Esegui) => Promise<T>) {
+  const client = await getPool().connect();
+  const esegui: Esegui = async <R,>(text: string, params?: unknown[]) => {
+    const result = await client.query(text, params);
+    return { rows: result.rows as R[], rowCount: result.rowCount };
+  };
+  try {
+    await client.query("BEGIN");
+    const esito = await lavoro(esegui);
+    await client.query("COMMIT");
+    return esito;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}

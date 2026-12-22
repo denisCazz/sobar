@@ -1,7 +1,7 @@
 import { ensureReady } from "./bootstrap";
 import { query } from "./db";
 import type { Riga } from "./input";
-import { GIORNI_INDIETRO, MATERIALI } from "./materiali";
+import { GIORNI_INDIETRO } from "./materiali";
 
 export type Carico = {
   id: number;
@@ -101,7 +101,7 @@ export async function primoCarico(filtri: Filtri) {
 }
 
 // One-tap buttons: what this person loads most often, then what the others load.
-export async function piuUsati(userId: number, limit = 6) {
+export async function piuUsati(userId: number, limit = 20) {
   await ensureReady();
   const result = await query<{ materiale: string }>(
     `SELECT materiale FROM carichi WHERE created_at > now() - interval '60 days'
@@ -160,25 +160,6 @@ export async function registraCarico(user: { id: number; nome: string }, carico:
     [momento.rows[0].t, carico.materiale, carico.fuoriElenco, carico.quantita, carico.unita, user.id, user.nome, carico.chiave]
   );
   return true;
-}
-
-// Names for the dropdown: the standard list plus what was typed by hand in the last year
-// (loads and stock movements),
-// so a material entered by hand once is offered the next time.
-export async function materialiAggiuntivi() {
-  await ensureReady();
-  const known = new Set(MATERIALI.map((item) => item.nome.toLowerCase()));
-  const result = await query<{ materiale: string; unita: string }>(
-    `SELECT DISTINCT ON (lower(materiale)) materiale, unita
-     FROM (
-       SELECT materiale, unita, created_at FROM carichi WHERE fuori_elenco
-       UNION ALL
-       SELECT materiale, unita, created_at FROM movimenti WHERE fuori_elenco
-     ) x
-     WHERE created_at > now() - interval '365 days'
-     ORDER BY lower(materiale), created_at DESC`
-  );
-  return result.rows.filter((row) => !known.has(row.materiale.toLowerCase()));
 }
 
 export async function opzioniFiltri() {

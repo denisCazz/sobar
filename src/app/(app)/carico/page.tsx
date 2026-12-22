@@ -1,22 +1,28 @@
 import { CaricoForm } from "@/components/CaricoForm";
 import { annullaCaricoAction } from "@/lib/actions";
 import { requirePage } from "@/lib/auth";
-import { carichiDiOggi, materialiAggiuntivi, piuUsati, ultimeQuantita } from "@/lib/carichi";
+import { carichiDiOggi, piuUsati, ultimeQuantita } from "@/lib/carichi";
+import { getCatalogo } from "@/lib/catalogo";
 import { formatGiorno, formatGiornoEsteso, formatQuantita, formatTime, isoDay } from "@/lib/format";
-import { ANNULLA_MINUTI, COLORE_GRUPPO, MATERIALI, UNITA, gruppoDi } from "@/lib/materiali";
+import { ANNULLA_MINUTI, coloreDi, materialeNoto, ordinaUnita } from "@/lib/materiali";
 
 export const dynamic = "force-dynamic";
 
 export default async function CaricoPage() {
   const user = await requirePage();
-  const [extra, oggi, usati, quantita] = await Promise.all([
-    materialiAggiuntivi(),
+  const [catalogo, oggi, usati, quantita] = await Promise.all([
+    getCatalogo(),
     carichiDiOggi(user.id),
     piuUsati(user.id),
     ultimeQuantita(),
   ]);
   // Always six buttons, even before anyone has loaded anything.
-  const rapidi = [...new Set([...usati, ...MATERIALI.map((item) => item.nome)])].slice(0, 6);
+  const rapidi = [
+    ...new Set([
+      ...usati.filter((nome) => materialeNoto(catalogo, nome)?.attivo !== false),
+      ...catalogo.materiali.filter((item) => item.attivo).map((item) => item.nome),
+    ]),
+  ].slice(0, 6);
   const giorno = isoDay(new Date());
   const limite = Date.now() - ANNULLA_MINUTI * 60_000;
 
@@ -27,7 +33,7 @@ export default async function CaricoPage() {
     <main className="mx-auto grid max-w-xl gap-8 lg:max-w-none lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-10">
       <section>
         <h1 className="titolo mb-4">Nuovo carico</h1>
-        <CaricoForm utente={user.id} extra={extra} rapidi={rapidi} quantita={quantita} />
+        <CaricoForm utente={user.id} catalogo={catalogo} rapidi={rapidi} quantita={quantita} />
       </section>
 
       <section>
@@ -41,7 +47,7 @@ export default async function CaricoPage() {
         ) : (
           <div className="pannello overflow-hidden">
             <dl className="flex flex-wrap gap-x-8 gap-y-2 bg-notte px-4 py-3 text-white empty:hidden">
-              {UNITA.filter((unita) => totali.has(unita)).map((unita) => (
+              {ordinaUnita(catalogo, totali.keys()).map((unita) => (
                 <div key={unita}>
                   <dt className="sr-only">Totale in {unita}</dt>
                   <dd className="cifra text-2xl">
@@ -53,7 +59,7 @@ export default async function CaricoPage() {
             <ul className="divide-y divide-linea">
               {oggi.map((row) => (
                 <li key={row.id} className="flex items-center gap-3 px-4 py-3">
-                  <span aria-hidden className="h-9 w-1.5 shrink-0 rounded-full" style={{ background: COLORE_GRUPPO[gruppoDi(row.materiale)] }} />
+                  <span aria-hidden className="h-9 w-1.5 shrink-0 rounded-full" style={{ background: coloreDi(catalogo, row.materiale) }} />
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold leading-snug">{row.materiale}</p>
                     <p className="text-sm tabular-nums text-tenue">

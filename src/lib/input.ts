@@ -1,15 +1,15 @@
-import { ALTRO, isUnita, materialeNoto, normalizza, type Unita } from "./materiali";
+import { ALTRO, isUnita, materialeNoto, normalizza, type Catalogo } from "./materiali";
 
-export type Riga = { materiale: string; fuoriElenco: boolean; quantita: number; unita: Unita };
+export type Riga = { materiale: string; fuoriElenco: boolean; quantita: number; unita: string };
 
 // Reads material (from the list or typed), quantity and unit from the shared form fields.
-export function leggiRiga(formData: FormData, { zeroOk = false } = {}): Riga | { errore: string } {
+export function leggiRiga(formData: FormData, catalogo: Catalogo, { zeroOk = false } = {}): Riga | { errore: string } {
   const scelta = String(formData.get("materiale") || "");
   let materiale = scelta === ALTRO ? normalizza(String(formData.get("altro") || "")) : normalizza(scelta);
   if (!materiale) return { errore: scelta === ALTRO ? "Scrivi il nome del materiale." : "Scegli il materiale." };
   if (materiale.length > 120) return { errore: "Nome del materiale troppo lungo." };
   // A name typed by hand that matches the list is saved as the list entry.
-  const noto = materialeNoto(materiale);
+  const noto = materialeNoto(catalogo, materiale);
   if (noto) materiale = noto.nome;
 
   const quantita = numero(formData.get("quantita"));
@@ -18,7 +18,7 @@ export function leggiRiga(formData: FormData, { zeroOk = false } = {}): Riga | {
   }
   if (quantita > 100000) return { errore: "Quantità troppo alta: controlla il valore." };
   const unita = String(formData.get("unita") || "");
-  if (!isUnita(unita)) return { errore: "Scegli l'unità di misura." };
+  if (!isUnita(catalogo, unita)) return { errore: "Scegli l'unità di misura." };
   return { materiale, fuoriElenco: !noto, quantita, unita };
 }
 

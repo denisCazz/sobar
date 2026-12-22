@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { currentUser } from "@/lib/auth";
 import { registraCarico } from "@/lib/carichi";
+import { getCatalogo } from "@/lib/catalogo";
 import { leggiRiga } from "@/lib/input";
 import { GIORNI_INDIETRO } from "@/lib/materiali";
 
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest) {
 
   const campi = new FormData();
   for (const nome of ["materiale", "quantita", "unita"]) campi.set(nome, String(body[nome] ?? ""));
-  const riga = leggiRiga(campi);
+  const riga = leggiRiga(campi, await getCatalogo());
   if ("errore" in riga) return errore(riga.errore);
 
   const quando = body.quando ? String(body.quando) : null;
