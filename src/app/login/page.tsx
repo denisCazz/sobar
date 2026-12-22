@@ -3,54 +3,55 @@
 import { useActionState } from "react";
 import { loginAction } from "@/lib/actions";
 
-const input =
-  "mt-1 w-full rounded-xl border border-[#e4dccb] bg-white px-3 py-3 text-base outline-none ring-[#1d6b3a] focus:ring-2";
-
 export default function LoginPage() {
   const [state, action, pending] = useActionState(loginAction, null);
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10">
-      <form
-        action={action}
-        className="w-full max-w-md rounded-3xl border border-[#e4dccb] bg-[#fffdf8] p-8 shadow-[0_20px_60px_-30px_rgba(28,25,21,0.45)]"
-      >
-        <div className="flex items-center gap-4">
-          <img src="/logo-franchina.png" alt="Franchina" className="h-16 w-16 rounded-2xl bg-white object-contain" />
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#1d6b3a]">Sobar Energia</p>
-            <h1 className="text-2xl font-semibold tracking-tight">Carichi biogas</h1>
-          </div>
+    <main className="grid min-h-screen grid-rows-[minmax(230px,38vh)_1fr] bg-white lg:grid-cols-[1.25fr_1fr] lg:grid-rows-1">
+      <div className="relative overflow-hidden bg-notte text-white">
+        <div className="relative z-10 p-6 lg:p-12">
+          <p className="text-4xl font-extrabold leading-none [font-stretch:120%] lg:text-6xl">Sobar Energia</p>
+          <p className="mt-3 max-w-xs text-lg text-[#d5def2]">Il registro di quello che entra nell&apos;impianto biogas.</p>
         </div>
-        <p className="mt-5 text-sm leading-6 text-[#5c564c]">
-          Registro di cosa entra nell&apos;impianto. Accesso riservato.
-        </p>
-        {state?.error && (
-          <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-            {state.error}
-          </p>
-        )}
-        <label className="mt-6 block text-sm font-medium">
-          Utente
-          <input
-            name="username"
-            autoComplete="username"
-            autoCapitalize="none"
-            required
-            className={input}
-          />
-        </label>
-        <label className="mt-4 block text-sm font-medium">
-          Password
-          <input name="password" type="password" autoComplete="current-password" required className={input} />
-        </label>
-        <button
-          disabled={pending}
-          className="mt-6 w-full rounded-xl bg-[#1d6b3a] px-4 py-3 text-base font-semibold text-white disabled:opacity-60"
-        >
-          {pending ? "Accesso…" : "Entra"}
-        </button>
-      </form>
+        <Colline />
+      </div>
+
+      <div className="flex justify-center px-6 py-8 lg:items-center">
+        <form action={action} className="w-full max-w-sm">
+          <h1 className="titolo">Entra</h1>
+          {state?.error && (
+            <p role="alert" className="mt-4 rounded-lg bg-[#fdecea] px-3 py-2.5 font-medium text-allarme">
+              {state.error}
+            </p>
+          )}
+          <label className="mt-6 block">
+            <span className="etichetta">Nome utente</span>
+            <input name="username" autoComplete="username" autoCapitalize="none" required className="campo py-3" />
+          </label>
+          <label className="mt-4 block">
+            <span className="etichetta">Password</span>
+            <input name="password" type="password" autoComplete="current-password" required className="campo py-3" />
+          </label>
+          <button disabled={pending} className="azione mt-6 w-full py-3.5 text-lg">
+            {pending ? "Accesso…" : "Entra"}
+          </button>
+        </form>
+      </div>
     </main>
+  );
+}
+
+// The sun and the fields of the Franchina logo.
+function Colline() {
+  return (
+    <svg viewBox="0 0 800 420" preserveAspectRatio="xMidYMax slice" aria-hidden className="absolute inset-x-0 bottom-0 h-[62%] w-full lg:h-[66%]">
+      <circle className="sorge" cx="470" cy="210" r="130" fill="#ffd91f" />
+      <path d="M0 250C140 170 330 170 520 290L800 420H0Z" fill="#c3d92e" />
+      <path d="M0 295C150 225 320 232 480 330L620 420H0Z" fill="#22a745" />
+      <path d="M0 345C130 295 260 305 380 372L450 420H0Z" fill="#0b7a4b" />
+      <path d="M190 420C380 250 600 190 800 215V420Z" fill="#c3d92e" />
+      <path d="M270 420C450 295 620 250 800 262V420Z" fill="#22a745" />
+      <path d="M430 420C560 340 680 312 800 318V420Z" fill="#0b7a4b" />
+    </svg>
   );
 }

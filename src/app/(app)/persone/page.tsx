@@ -9,8 +9,8 @@ export default async function PersonePage() {
   const persone = await listPersone();
   return (
     <main className="mx-auto max-w-3xl">
-      <h1 className="text-2xl font-semibold tracking-tight">Persone</h1>
-      <p className="mb-5 text-sm text-[#5c564c]">Chi può entrare e con quale ruolo.</p>
+      <h1 className="titolo">Persone</h1>
+      <p className="mb-5 mt-1.5 text-tenue">Chi può entrare e cosa può fare.</p>
       <PersonePanel persone={persone} mioId={user.id} />
     </main>
   );
