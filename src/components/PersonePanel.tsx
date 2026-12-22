@@ -5,8 +5,8 @@ import { eliminaPersonaAction, salvaPersonaAction, type Persona } from "@/lib/pe
 import type { Ruolo } from "@/lib/auth";
 
 const RUOLI: { value: Ruolo; label: string; descrizione: string }[] = [
-  { value: "operatore", label: "Operatore", descrizione: "Solo la schermata dei carichi: registra e vede i suoi del giorno." },
-  { value: "admin", label: "Admin", descrizione: "Vede e fa tutto: storico, magazzino e persone." },
+  { value: "operatore", label: "Operatore", descrizione: "Carico: registra e vede i suoi del giorno. Magazzino: vede le giacenze e registra gli arrivi." },
+  { value: "admin", label: "Admin", descrizione: "Vede e fa tutto: storico, correzioni, elenchi e persone." },
 ];
 
 const input = "campo";

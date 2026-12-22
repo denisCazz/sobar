@@ -7,7 +7,7 @@ import { requirePage } from "@/lib/auth";
 import { getCatalogo, listFornitori } from "@/lib/catalogo";
 import { formatGiorno, formatQuantita, isoDay } from "@/lib/format";
 import { listGiacenze, listMovimenti, stato, type Giacenza } from "@/lib/magazzino";
-import { coloreDi } from "@/lib/materiali";
+import { ANNULLA_MINUTI, coloreDi } from "@/lib/materiali";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,9 @@ const PESO = { negativa: 0, sotto: 1, ok: 2 };
 const AVVISO = { negativa: "Giacenza negativa: manca un arrivo", sotto: "Sotto la scorta minima", ok: null };
 
 export default async function MagazzinoPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requirePage("admin");
+  const user = await requirePage();
+  const admin = user.ruolo === "admin";
+  const limite = Date.now() - ANNULLA_MINUTI * 60_000;
   const [params, giacenze, movimenti, catalogo, fornitori] = await Promise.all([
     searchParams,
     listGiacenze(),
@@ -24,7 +26,7 @@ export default async function MagazzinoPage({ searchParams }: { searchParams: Pr
     listFornitori(),
   ]);
   const daCorreggere = giacenze.find((row) => row.materiale === params.correggi && row.unita === params.unita);
-  const correggi = daCorreggere ? { materiale: daCorreggere.materiale, unita: daCorreggere.unita } : null;
+  const correggi = admin && daCorreggere ? { materiale: daCorreggere.materiale, unita: daCorreggere.unita } : null;
   // What needs attention comes first.
   const ordinate = [...giacenze].sort((a, b) => PESO[stato(a)] - PESO[stato(b)]);
   const allarmi = giacenze.filter((row) => stato(row) !== "ok").length;
@@ -45,6 +47,7 @@ export default async function MagazzinoPage({ searchParams }: { searchParams: Pr
         giacenze={giacenze.map(({ materiale, unita, giacenza }) => ({ materiale, unita, giacenza }))}
         oggi={isoDay(new Date())}
         correggi={correggi}
+        admin={admin}
       />
 
       {giacenze.length === 0 ? (
@@ -52,7 +55,7 @@ export default async function MagazzinoPage({ searchParams }: { searchParams: Pr
       ) : (
         <ul className="pannello divide-y divide-linea">
           {ordinate.map((row) => (
-            <Scorta key={`${row.materiale}-${row.unita}`} row={row} colore={coloreDi(catalogo, row.materiale)} />
+            <Scorta key={`${row.materiale}-${row.unita}`} row={row} colore={coloreDi(catalogo, row.materiale)} admin={admin} />
           ))}
         </ul>
       )}
@@ -80,7 +83,9 @@ export default async function MagazzinoPage({ searchParams }: { searchParams: Pr
                   {row.quantita > 0 ? "+" : ""}
                   {formatQuantita(row.quantita)} {row.unita}
                 </span>
+                {(admin || (row.tipo === "arrivo" && row.utente_id === user.id && new Date(row.created_at).getTime() > limite)) && (
                 <ConfermaElimina action={eliminaMovimentoAction} id={row.id} cosa={`il movimento di ${formatQuantita(row.quantita)} ${row.unita} di ${row.materiale}`} />
+                )}
               </li>
             ))}
           </ul>
@@ -90,7 +95,7 @@ export default async function MagazzinoPage({ searchParams }: { searchParams: Pr
   );
 }
 
-function Scorta({ row, colore }: { row: Giacenza; colore: string }) {
+function Scorta({ row, colore, admin }: { row: Giacenza; colore: string; admin: boolean }) {
   const s = stato(row);
   const entrato = row.arrivi + row.rettifiche;
   // The bar is the share still there of all that came in; the notch is the minimum stock.
@@ -136,7 +141,13 @@ function Scorta({ row, colore }: { row: Giacenza; colore: string }) {
         </p>
       </div>
 
-      <AzioniScorta materiale={row.materiale} unita={row.unita} minimo={row.minimo} />
+      {admin ? (
+        <AzioniScorta materiale={row.materiale} unita={row.unita} minimo={row.minimo} />
+      ) : (
+        <p className={`text-sm text-tenue md:block md:w-36 ${row.minimo === null ? "hidden" : ""}`}>
+          {row.minimo !== null && `Scorta minima ${formatQuantita(row.minimo)} ${row.unita}`}
+        </p>
+      )}
     </li>
   );
 }

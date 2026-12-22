@@ -123,6 +123,7 @@ export function AzioniMagazzino({
   giacenze,
   oggi,
   correggi,
+  admin,
 }: {
   catalogo: Catalogo;
   fornitori: string[];
@@ -130,19 +131,23 @@ export function AzioniMagazzino({
   oggi: string;
   /** Material whose "Correggi" was pressed in the list. */
   correggi: Iniziale;
+  /** Operators only register arrivals. */
+  admin: boolean;
 }) {
   const [aperto, setAperto] = useState<"arrivo" | "correggi" | null>(correggi ? "correggi" : null);
   const alterna = (quale: "arrivo" | "correggi") => setAperto(aperto === quale ? null : quale);
 
   return (
     <div className="mb-6">
-      <div className="grid grid-cols-2 gap-2 sm:flex">
+      <div className={`grid gap-2 sm:flex ${admin ? "grid-cols-2" : ""}`}>
         <button type="button" aria-expanded={aperto === "arrivo"} onClick={() => alterna("arrivo")} className="azione !px-2 leading-tight sm:!px-4.5">
           Registra arrivo
         </button>
+        {admin && (
         <button type="button" aria-expanded={aperto === "correggi"} onClick={() => alterna("correggi")} className="secondario !px-2 leading-tight sm:!px-3.5">
           Correggi giacenza
         </button>
+        )}
       </div>
       {aperto && (
         <div className="mt-4 max-w-2xl">

@@ -6,6 +6,8 @@ Registro di cosa viene caricato nell'impianto biogas di Sobar Energia (Gruppo Fr
   tocco, gli altri in elenco o scritti a mano), quanto (con le ultime quantità già pronte) e
   quando (adesso, oppure un orario fino a 31 giorni indietro). Vede i suoi carichi del giorno e
   può annullarne uno entro 15 minuti. La tramoggia è una sola, quindi il digestore non si sceglie.
+- **operatore → magazzino**: vede le giacenze e registra gli arrivi (annulla i suoi entro 15 minuti);
+  non corregge, non imposta scorte minime e non elimina.
 - **senza linea**: se la pagina è già aperta il carico resta sul telefono e parte da solo quando
   torna la connessione, con l'ora giusta e senza doppioni (`/api/carichi`, colonna `chiave`).
 - **sul telefono**: dal browser, "Aggiungi a schermata Home" la apre come un'app.
