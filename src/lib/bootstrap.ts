@@ -32,6 +32,12 @@ async function setup() {
       utente_id INTEGER REFERENCES utenti(id) ON DELETE SET NULL,
       utente_nome TEXT NOT NULL
     );
+    -- created_at is when the load was made; registrato_at when it reached the server (null on
+    -- older rows: same moment). chiave comes from the phone, so a load sent twice counts once.
+    ALTER TABLE carichi ADD COLUMN IF NOT EXISTS registrato_at TIMESTAMPTZ;
+    ALTER TABLE carichi ALTER COLUMN registrato_at SET DEFAULT now();
+    ALTER TABLE carichi ADD COLUMN IF NOT EXISTS chiave UUID;
+    CREATE UNIQUE INDEX IF NOT EXISTS carichi_chiave_idx ON carichi (chiave);
     CREATE INDEX IF NOT EXISTS carichi_created_at_idx ON carichi (created_at DESC);
     -- Stock movements other than loads: arrivals (always positive) and inventory
     -- adjustments (signed). Stock = arrivals + adjustments - loads, per material and unit.
