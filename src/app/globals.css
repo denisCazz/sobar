@@ -24,6 +24,7 @@
 body {
   background: var(--color-fondo);
   color: var(--color-inchiostro);
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 
 @layer base {
@@ -80,6 +81,15 @@ header :focus-visible, .su-notte :focus-visible {
     padding: 0.5rem 0.75rem;
     font-size: 1rem;
   }
+  /* iPhone: date and time fields otherwise ignore the width and centre the text. */
+  .campo:is([type="date"], [type="time"]) {
+    appearance: none;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .campo::-webkit-date-and-time-value {
+    text-align: left;
+  }
   .campo:focus {
     outline: none;
     border-color: var(--color-notte);
@@ -113,6 +123,7 @@ header :focus-visible, .su-notte :focus-visible {
     border-color: var(--color-notte);
   }
   .elimina {
+    min-height: 2.75rem;
     border-radius: 6px;
     padding: 0.5rem;
     font-size: 0.875rem;

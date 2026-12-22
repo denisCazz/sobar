@@ -136,11 +136,11 @@ export function AzioniMagazzino({
 
   return (
     <div className="mb-6">
-      <div className="flex flex-wrap gap-2">
-        <button type="button" aria-expanded={aperto === "arrivo"} onClick={() => alterna("arrivo")} className="azione">
+      <div className="grid grid-cols-2 gap-2 sm:flex">
+        <button type="button" aria-expanded={aperto === "arrivo"} onClick={() => alterna("arrivo")} className="azione !px-2 leading-tight sm:!px-4.5">
           Registra arrivo
         </button>
-        <button type="button" aria-expanded={aperto === "correggi"} onClick={() => alterna("correggi")} className="secondario">
+        <button type="button" aria-expanded={aperto === "correggi"} onClick={() => alterna("correggi")} className="secondario !px-2 leading-tight sm:!px-3.5">
           Correggi giacenza
         </button>
       </div>

@@ -24,7 +24,7 @@ export function PersonePanel({ persone, mioId }: { persone: Persona[]; mioId: nu
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p role="status" className="font-semibold text-campo">{avviso}</p>
+        <p role="status" className="font-semibold text-campo empty:hidden sm:empty:block">{avviso}</p>
         <button
           type="button"
           onClick={() => {

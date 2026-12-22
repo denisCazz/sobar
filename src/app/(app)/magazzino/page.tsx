@@ -1,8 +1,8 @@
 import { TriangleAlert } from "lucide-react";
-import Link from "next/link";
 import { ConfermaElimina } from "@/components/ConfermaElimina";
+import { AzioniScorta } from "@/components/AzioniScorta";
 import { AzioniMagazzino } from "@/components/MagazzinoForms";
-import { eliminaMovimentoAction, scortaMinimaAction } from "@/lib/actions";
+import { eliminaMovimentoAction } from "@/lib/actions";
 import { requirePage } from "@/lib/auth";
 import { getCatalogo, listFornitori } from "@/lib/catalogo";
 import { formatGiorno, formatQuantita, isoDay } from "@/lib/format";
@@ -136,30 +136,7 @@ function Scorta({ row, colore }: { row: Giacenza; colore: string }) {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <form action={scortaMinimaAction} className="flex items-center gap-2 text-sm">
-        <input type="hidden" name="materiale" value={row.materiale} />
-        <input type="hidden" name="unita" value={row.unita} />
-        <label className="flex items-center gap-2 text-tenue">
-          Scorta minima
-          <input
-            name="minimo"
-            inputMode="decimal"
-            defaultValue={row.minimo === null ? "" : String(row.minimo).replace(".", ",")}
-            aria-label={`Scorta minima di ${row.materiale} in ${row.unita}`}
-            className="campo !mt-0 !w-20 !px-2 !py-1.5 text-right tabular-nums text-inchiostro"
-          />
-        </label>
-        <button className="rounded-lg px-2 py-2 font-semibold text-notte hover:bg-fondo">Salva</button>
-      </form>
-      <Link
-        href={`/magazzino?${new URLSearchParams({ correggi: row.materiale, unita: row.unita })}`}
-        aria-label={`Correggi la giacenza di ${row.materiale}`}
-        className="secondario text-sm"
-      >
-        Correggi
-      </Link>
-      </div>
+      <AzioniScorta materiale={row.materiale} unita={row.unita} minimo={row.minimo} />
     </li>
   );
 }

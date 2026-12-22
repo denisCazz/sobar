@@ -11,7 +11,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const admin = user.ruolo === "admin";
 
   return (
-    <div className={`min-h-screen ${admin ? "pb-20 md:pb-0" : ""}`}>
+    <div className={`min-h-screen ${admin ? "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`}>
       <header className="sticky top-0 z-20 bg-notte-scuro text-white">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-6 px-4">
           <Link href="/" className="flex items-center gap-2.5">
