@@ -11,6 +11,8 @@ Registro di cosa viene caricato nell'impianto biogas di Sobar Energia (Gruppo Fr
 - **admin → magazzino**: giacenza di ogni materiale (arrivi + rettifiche − carichi), arrivi con
   data, fornitore e DDT, inventario (si scrive la quantità contata e la differenza diventa una
   rettifica), scorta minima per materiale con evidenza di quelli sotto scorta o in negativo.
+- **admin → persone**: chi può entrare, con quale ruolo; sospensione immediata. Gli utenti fissi
+  "admin" e "operatore" hanno la password nelle variabili d'ambiente.
 
 I materiali scritti a mano compaiono nello storico come "fuori elenco" e vengono proposti
 nell'elenco dell'operatore le volte successive. L'elenco base è in `src/lib/materiali.ts`.

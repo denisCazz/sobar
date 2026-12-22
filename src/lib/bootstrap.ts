@@ -1,12 +1,12 @@
 import crypto from "crypto";
-import { hashPassword } from "./auth";
 import { query } from "./db";
+import { hashPassword } from "./password";
 
 const globalForBoot = globalThis as unknown as { sobarReady?: Promise<void> };
 
-// Two fixed accounts, whose passwords always follow the environment:
-// change the variable and restart to reset one.
-const ACCOUNTS = [
+// Two fixed accounts, whose passwords come from the environment: change the variable and
+// restart to reset one. Other people are added by the admin from the "Persone" page.
+export const ACCOUNTS = [
   { username: "admin", nome: "Amministrazione", ruolo: "admin", env: "ADMIN_PASSWORD" },
   { username: "operatore", nome: "Operatore impianto", ruolo: "operatore", env: "OPERATORE_PASSWORD" },
 ] as const;
@@ -21,6 +21,7 @@ async function setup() {
       password_hash TEXT NOT NULL,
       password_env TEXT
     );
+    ALTER TABLE utenti ADD COLUMN IF NOT EXISTS attivo BOOLEAN NOT NULL DEFAULT true;
     CREATE TABLE IF NOT EXISTS carichi (
       id SERIAL PRIMARY KEY,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

@@ -37,7 +37,6 @@ export default function LoginPage() {
             autoComplete="username"
             autoCapitalize="none"
             required
-            placeholder="operatore oppure admin"
             className={input}
           />
         </label>
