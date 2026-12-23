@@ -1,5 +1,6 @@
 import { LogOut } from "lucide-react";
 import Link from "next/link";
+import { Assistente } from "@/components/Assistente";
 import { Nav } from "@/components/Nav";
 import { logoutAction } from "@/lib/actions";
 import { requirePage } from "@/lib/auth";
@@ -8,9 +9,11 @@ export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requirePage();
+  const assistente = user.ruolo === "admin" && process.env.ASSISTENTE_TOKEN ? process.env.ASSISTENTE_URL : undefined;
 
   return (
-    <div className="min-h-screen pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
+    // With the assistant there is more room at the bottom, so its button never covers the last row.
+    <div className={`min-h-screen ${assistente ? "pb-[calc(9.5rem+env(safe-area-inset-bottom))] lg:pb-20" : "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0"}`}>
       <header className="sticky top-0 z-20 bg-notte-scuro text-white">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-6 px-4">
           <Link href="/" className="flex items-center gap-2.5">
@@ -27,6 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </header>
       <div className="mx-auto max-w-6xl px-4 py-6 md:py-8">{children}</div>
+      {assistente && <Assistente url={assistente} />}
     </div>
   );
 }

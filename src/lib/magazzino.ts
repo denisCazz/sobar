@@ -1,5 +1,6 @@
 import { ensureReady } from "./bootstrap";
 import { query } from "./db";
+import type { Riga } from "./input";
 
 export type Giacenza = {
   materiale: string;
@@ -76,14 +77,58 @@ export async function giacenzaDi(materiale: string, unita: string) {
   return result.rows[0]?.giacenza ?? 0;
 }
 
-export async function listMovimenti(limit = 200) {
+export type FiltriMovimenti = {
+  dal: string | null;
+  al: string | null;
+  materiale: string | null;
+  /** Part of the name. */
+  fornitore: string | null;
+  tipo: Movimento["tipo"] | null;
+};
+
+// Every condition is off when its parameter is null.
+const DOVE = `
+  WHERE ($1::date IS NULL OR data >= $1::date)
+    AND ($2::date IS NULL OR data <= $2::date)
+    AND ($3::text IS NULL OR materiale = $3)
+    AND ($4::text IS NULL OR strpos(lower(fornitore), lower($4)) > 0)
+    AND ($5::text IS NULL OR tipo = $5)
+`;
+const parametri = (f?: FiltriMovimenti) => [f?.dal ?? null, f?.al ?? null, f?.materiale ?? null, f?.fornitore ?? null, f?.tipo ?? null];
+
+export async function listMovimenti(limit = 200, filtri?: FiltriMovimenti) {
   await ensureReady();
   const result = await query<Movimento>(
     `SELECT id, to_char(data, 'YYYY-MM-DD') AS data, tipo, materiale, quantita::float8 AS quantita, unita,
             fornitore, documento, nota, utente_nome, utente_id, created_at
-     FROM movimenti ORDER BY data DESC, id DESC LIMIT ${Math.max(1, Math.floor(limit))}`
+     FROM movimenti ${DOVE} ORDER BY movimenti.data DESC, id DESC LIMIT ${Math.max(1, Math.floor(limit))}`,
+    parametri(filtri)
   );
   return result.rows;
+}
+
+export async function totaliMovimenti(filtri: FiltriMovimenti) {
+  await ensureReady();
+  const result = await query<{ tipo: Movimento["tipo"]; materiale: string; unita: string; totale: number; movimenti: number }>(
+    `SELECT tipo, materiale, unita, sum(quantita)::float8 AS totale, count(*)::int AS movimenti
+     FROM movimenti ${DOVE} GROUP BY tipo, materiale, unita ORDER BY tipo, materiale, unita`,
+    parametri(filtri)
+  );
+  return result.rows;
+}
+
+export type DettagliArrivo = { data: string | null; fornitore: string | null; documento: string | null; nota: string | null };
+
+// Without a date the arrival is of today, in Italian time.
+export async function registraArrivo(user: { id: number; nome: string }, riga: Riga, dettagli: DettagliArrivo) {
+  await ensureReady();
+  await query(
+    `INSERT INTO movimenti (data, tipo, materiale, fuori_elenco, quantita, unita, fornitore, documento, nota, utente_nome, utente_id)
+     VALUES (COALESCE($1::date, (now() AT TIME ZONE 'Europe/Rome')::date), 'arrivo', $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [dettagli.data, riga.materiale, riga.fuoriElenco, riga.quantita, riga.unita, dettagli.fornitore, dettagli.documento, dettagli.nota, user.nome, user.id]
+  );
+  // A new supplier is offered the next time.
+  if (dettagli.fornitore) await query(`INSERT INTO voci (tipo, nome) VALUES ('fornitore', $1) ON CONFLICT DO NOTHING`, [dettagli.fornitore]);
 }
 
 export function stato(row: Pick<Giacenza, "giacenza" | "minimo">): "negativa" | "sotto" | "ok" {
