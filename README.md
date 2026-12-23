@@ -21,6 +21,8 @@ Registro di cosa viene caricato nell'impianto biogas di Sobar Energia (Gruppo Fr
   eliminano; un materiale scritto a mano si mette in elenco con un tocco.
 - **admin → persone**: chi può entrare, con quale ruolo; sospensione immediata. Gli utenti fissi
   "admin" e "operatore" hanno la password nelle variabili d'ambiente.
+- **admin → assistente**: messaggi e vocali per chiedere giacenze, arrivi e storico, e per registrare
+  carichi e arrivi dopo una conferma. Il pulsante compare con `ASSISTENTE_URL` e `ASSISTENTE_TOKEN`.
 
 I materiali scritti a mano compaiono nello storico come "fuori elenco" e vengono proposti
 nell'elenco dell'operatore le volte successive. Gli elenchi stanno nella tabella `voci`;

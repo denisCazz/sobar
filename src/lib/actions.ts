@@ -9,7 +9,7 @@ import { getCatalogo } from "./catalogo";
 import { query } from "./db";
 import { formatQuantita } from "./format";
 import { data, leggiRiga, numero, testo } from "./input";
-import { giacenzaDi } from "./magazzino";
+import { giacenzaDi, registraArrivo } from "./magazzino";
 import { ANNULLA_MINUTI, isUnita } from "./materiali";
 import { checkPassword } from "./password";
 
@@ -57,25 +57,12 @@ export async function registraArrivoAction(_state: CaricoState, formData: FormDa
   await ensureReady();
   const riga = leggiRiga(formData, await getCatalogo());
   if ("errore" in riga) return { ok: false, messaggio: riga.errore, at: Date.now() };
-  await query(
-    `INSERT INTO movimenti (data, tipo, materiale, fuori_elenco, quantita, unita, fornitore, documento, nota, utente_nome, utente_id)
-     VALUES (COALESCE($1::date, (now() AT TIME ZONE 'Europe/Rome')::date), 'arrivo', $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-    [
-      data(formData.get("data")),
-      riga.materiale,
-      riga.fuoriElenco,
-      riga.quantita,
-      riga.unita,
-      testo(formData.get("fornitore")),
-      testo(formData.get("documento"), 60),
-      testo(formData.get("nota"), 500),
-      user.nome,
-      user.id,
-    ]
-  );
-  // A new supplier is offered the next time.
-  const fornitore = testo(formData.get("fornitore"));
-  if (fornitore) await query(`INSERT INTO voci (tipo, nome) VALUES ('fornitore', $1) ON CONFLICT DO NOTHING`, [fornitore]);
+  await registraArrivo(user, riga, {
+    data: data(formData.get("data")),
+    fornitore: testo(formData.get("fornitore")),
+    documento: testo(formData.get("documento"), 60),
+    nota: testo(formData.get("nota"), 500),
+  });
   revalidatePath("/magazzino");
   return {
     ok: true,

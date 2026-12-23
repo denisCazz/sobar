@@ -13,3 +13,12 @@
 - L'admin entra anche dalla dashboard del sito Franchina: token firmato con `INTEGRAZIONE_TOKEN`
   (stesso valore nel sito), valido un minuto e una sola volta, verificato in `src/lib/sso.ts`.
 
+## Assistente (messaggi e vocali)
+
+- La chat sta nel repo `assistente-gestionale`, uguale per tutte le app. Qui ci sono solo gli strumenti
+  su carichi e magazzino (`src/lib/assistente.ts`), chiamati dal servizio con `ASSISTENTE_TOKEN`.
+- È riservato agli admin, ricontrollati a ogni richiesta. Gli admin di un'altra app non arrivano qui,
+  tranne l'amministratore principale.
+- Legge giacenze, movimenti e storico; registra carichi e arrivi, sempre con conferma. Rettifiche,
+  scorte minime, elenchi ed eliminazioni si fanno solo nell'app.
+- App e assistente usano le stesse funzioni (`src/lib/carichi.ts`, `src/lib/magazzino.ts`): le regole stanno lì.
