@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { currentUser } from "@/lib/auth";
+import { currentUser, puo } from "@/lib/auth";
 import { registraCarico } from "@/lib/carichi";
 import { getCatalogo } from "@/lib/catalogo";
 import { leggiRiga } from "@/lib/input";
@@ -14,6 +14,8 @@ const errore = (messaggio: string, status = 400) => NextResponse.json({ errore: 
 export async function POST(request: NextRequest) {
   const user = await currentUser();
   if (!user) return errore("Rientra con nome utente e password.", 401);
+  // Not a 400: the phone keeps the load and sends it if the screen is given back.
+  if (!puo(user, "carico")) return errore("Non puoi registrare carichi.", 403);
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== "object") return errore("Richiesta non valida.");
 

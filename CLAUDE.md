@@ -6,6 +6,8 @@
 - **operatore** ha due schermate: Carico (registra e rivede i suoi del giorno) e Magazzino (vede
   giacenze e movimenti, registra gli arrivi e annulla i suoi entro 15 minuti). Correzioni, scorte
   minime ed eliminazioni restano all'admin.
+- L'admin può cambiare in Accessi le schermate di un operatore (`utenti.moduli`, `src/lib/moduli.ts`): toglierne una o
+  aggiungere lo Storico in sola lettura. NULL = le due di sempre.
 - Le persone si gestiscono in `/persone` (solo admin). Gli utenti fissi `admin` e `operatore`
   prendono la password dalle variabili d'ambiente.
 - I permessi si controllano sul server in ogni pagina, azione e API: nascondere un pulsante non basta.

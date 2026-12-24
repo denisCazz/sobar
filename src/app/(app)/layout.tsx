@@ -20,7 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <img src="/logo-franchina.png" alt="" className="h-9 w-9 object-contain" />
             <span className="text-lg font-bold [font-stretch:112%]">Sobar Energia</span>
           </Link>
-          <Nav admin={user.ruolo === "admin"} />
+          <Nav admin={user.ruolo === "admin"} moduli={user.moduli} />
           <form action={logoutAction} className="flex items-center gap-3 text-sm">
             <span className="hidden text-[#c3cee6] lg:inline">{user.nome}</span>
             <button className="-mr-2 inline-flex items-center gap-1.5 rounded-lg p-2 font-semibold hover:bg-white/10">

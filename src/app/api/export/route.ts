@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { currentUser } from "@/lib/auth";
+import { currentUser, puo } from "@/lib/auth";
 import { listCarichi, parseFiltri } from "@/lib/carichi";
 import { formatDateTime } from "@/lib/format";
 
@@ -12,7 +12,7 @@ function cell(value: string) {
 
 export async function GET(request: NextRequest) {
   const user = await currentUser();
-  if (user?.ruolo !== "admin") return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+  if (!user || !puo(user, "storico")) return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
 
   const filtri = parseFiltri(Object.fromEntries(request.nextUrl.searchParams));
   const righe = await listCarichi(filtri, 100_000);
