@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { eliminaPersonaAction, salvaPersonaAction, type Persona } from "@/lib/persone";
+import { eliminaPersonaAction, salvaPersonaAction, scollegaPersonaAction, type Persona } from "@/lib/persone";
 import type { Ruolo } from "@/lib/auth";
 
 const RUOLI: { value: Ruolo; label: string; descrizione: string }[] = [
@@ -59,6 +59,18 @@ export function PersonePanel({ persone, mioId }: { persone: Persona[]; mioId: nu
               </div>
               {persona.username === "admin" ? (
                 <span className="text-xs text-tenue">Amministratore principale</span>
+              ) : persona.collegata ? (
+                <form
+                  action={scollegaPersonaAction}
+                  onSubmit={(event) => {
+                    if (!window.confirm(`Scollegare ${persona.nome} da Accessi? Si gestirà di nuovo da qui, con la password di questa app.`)) event.preventDefault();
+                  }}
+                  className="flex items-center gap-3"
+                >
+                  <input type="hidden" name="id" value={persona.id} />
+                  <span className="text-xs text-tenue">Si gestisce da Accessi</span>
+                  <button className="secondario">Scollega</button>
+                </form>
               ) : (
                 <div className="flex items-center gap-1">
                   <button

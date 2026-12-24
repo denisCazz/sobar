@@ -21,14 +21,17 @@ function sign(payload: string) {
   return crypto.createHmac("sha256", secret()).update(payload).digest("base64url");
 }
 
-// Changes with the password, so a reset closes the sessions already open.
-function versione(passwordHash: string) {
-  return crypto.createHash("sha256").update(passwordHash).digest("base64url").slice(0, 12);
+type Chiavi = { password_hash: string; sessioni: number };
+
+// Changes with the password, so a reset closes the sessions already open. So does raising "sessioni".
+function versione({ password_hash, sessioni }: Chiavi) {
+  return crypto.createHash("sha256").update(sessioni ? `${password_hash}:${sessioni}` : password_hash).digest("base64url").slice(0, 12);
 }
 
-export async function apriSessione(user: { id: number; password_hash: string }) {
+export async function apriSessione(user: { id: number }) {
+  const found = await query<Chiavi>(`SELECT password_hash, sessioni FROM utenti WHERE id = $1`, [user.id]);
   const payload = Buffer.from(
-    JSON.stringify({ id: user.id, v: versione(user.password_hash), exp: Date.now() + 1000 * 60 * 60 * 24 * SESSION_DAYS }),
+    JSON.stringify({ id: user.id, v: versione(found.rows[0]), exp: Date.now() + 1000 * 60 * 60 * 24 * SESSION_DAYS }),
     "utf8"
   ).toString("base64url");
   const jar = await cookies();
@@ -69,12 +72,12 @@ export const currentUser = cache(async (): Promise<Utente | null> => {
   const session = leggiToken(jar.get(SESSION_COOKIE)?.value);
   if (!session) return null;
   await ensureReady();
-  const found = await query<Utente & { password_hash: string }>(
-    `SELECT id, username, nome, ruolo, password_hash FROM utenti WHERE id = $1 AND attivo`,
+  const found = await query<Utente & Chiavi>(
+    `SELECT id, username, nome, ruolo, password_hash, sessioni FROM utenti WHERE id = $1 AND attivo`,
     [session.id]
   );
   const row = found.rows[0];
-  if (!row || versione(row.password_hash) !== session.v) return null;
+  if (!row || versione(row) !== session.v) return null;
   return { id: row.id, username: row.username, nome: row.nome, ruolo: row.ruolo };
 });
 

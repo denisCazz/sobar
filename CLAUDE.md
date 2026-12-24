@@ -22,3 +22,11 @@
 - Legge giacenze, movimenti e storico; registra carichi e arrivi, sempre con conferma. Rettifiche,
   scorte minime, elenchi ed eliminazioni si fanno solo nell'app.
 - App e assistente usano le stesse funzioni (`src/lib/carichi.ts`, `src/lib/magazzino.ts`): le regole stanno lì.
+
+## Accesso unico (repo `accessi-franchina`)
+
+- Le persone collegate (colonna `accessi_id`) si gestiscono in Accessi: nome, ruolo e sospensione arrivano da lì
+  (`src/lib/accessi.ts`, `/api/accessi`, protetto da `ACCESSI_TOKEN`). In `/persone` si possono scollegare.
+- I permessi si controllano sempre qui, a ogni richiesta. Accessi non vede e non modifica l'admin principale.
+- Gli account si collegano, non si ricreano. Il login locale resta finché tutti entrano da Accessi.
+- `admin` e l'utente condiviso `operatore` restano fuori da Accessi.
