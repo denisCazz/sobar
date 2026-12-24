@@ -12,16 +12,16 @@ const VOCI = [
   { href: "/persone", label: "Persone", Icona: UsersRound },
 ];
 
-const VOCI_OPERATORE = ["/carico", "/magazzino"].map((href) => VOCI.find((voce) => voce.href === href)!);
+const COLONNE = ["", "grid-cols-1", "grid-cols-2", "grid-cols-3"];
 
 // In the header on large screens, at the bottom within thumb reach on phones.
-export function Nav({ admin }: { admin: boolean }) {
+export function Nav({ admin, moduli }: { admin: boolean; moduli: string[] }) {
   const path = usePathname();
-  const voci = admin ? VOCI : VOCI_OPERATORE;
+  const voci = admin ? VOCI : moduli.map((id) => VOCI.find((voce) => voce.href === `/${id}`)!);
   return (
     <nav
       aria-label="Sezioni"
-      className={`su-notte fixed inset-x-0 bottom-0 z-20 grid ${admin ? "grid-cols-5" : "grid-cols-2"} bg-notte-scuro pb-[env(safe-area-inset-bottom)] text-white md:static md:flex md:gap-1 md:bg-transparent md:pb-0`}
+      className={`su-notte fixed inset-x-0 bottom-0 z-20 grid ${admin ? "grid-cols-5" : COLONNE[voci.length]} bg-notte-scuro pb-[env(safe-area-inset-bottom)] text-white md:static md:flex md:gap-1 md:bg-transparent md:pb-0`}
     >
       {voci.map(({ href, label, Icona }) => {
         const attiva = path.startsWith(href);

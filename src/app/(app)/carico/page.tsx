@@ -9,7 +9,7 @@ import { ANNULLA_MINUTI, coloreDi, materialeNoto, ordinaUnita } from "@/lib/mate
 export const dynamic = "force-dynamic";
 
 export default async function CaricoPage() {
-  const user = await requirePage();
+  const user = await requirePage("carico");
   const [catalogo, oggi, usati, quantita] = await Promise.all([
     getCatalogo(),
     carichiDiOggi(user.id),

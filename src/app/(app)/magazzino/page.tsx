@@ -15,7 +15,7 @@ const PESO = { negativa: 0, sotto: 1, ok: 2 };
 const AVVISO = { negativa: "Giacenza negativa: manca un arrivo", sotto: "Sotto la scorta minima", ok: null };
 
 export default async function MagazzinoPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user = await requirePage();
+  const user = await requirePage("magazzino");
   const admin = user.ruolo === "admin";
   const limite = Date.now() - ANNULLA_MINUTI * 60_000;
   const [params, giacenze, movimenti, catalogo, fornitori] = await Promise.all([

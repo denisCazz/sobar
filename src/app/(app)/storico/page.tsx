@@ -45,7 +45,7 @@ export default async function StoricoPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requirePage("admin");
+  const admin = (await requirePage("storico")).ruolo === "admin";
   const params = await searchParams;
   const filtri = parseFiltri(params);
   const oggi = isoDay(new Date());
@@ -196,7 +196,7 @@ export default async function StoricoPage({
                       </span>
                       <span className="hidden text-tenue sm:block">{riga.utente_nome}</span>
                       <span className="cifra text-right">{formatQuantita(riga.quantita)} {riga.unita}</span>
-                      <ConfermaElimina action={annullaCaricoAction} id={riga.id} cosa={`il carico di ${formatQuantita(riga.quantita)} ${riga.unita} di ${riga.materiale}`} />
+                      {admin && <ConfermaElimina action={annullaCaricoAction} id={riga.id} cosa={`il carico di ${formatQuantita(riga.quantita)} ${riga.unita} di ${riga.materiale}`} />}
                     </li>
                   ))}
                 </ul>

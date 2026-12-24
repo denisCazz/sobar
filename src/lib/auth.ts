@@ -4,12 +4,13 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { ensureReady } from "./bootstrap";
 import { query } from "./db";
+import { moduliDi, type Modulo } from "./moduli";
 
 export const SESSION_COOKIE = "sobar_session";
 const SESSION_DAYS = 30;
 
 export type Ruolo = "admin" | "operatore";
-export type Utente = { id: number; username: string; nome: string; ruolo: Ruolo };
+export type Utente = { id: number; username: string; nome: string; ruolo: Ruolo; moduli: Modulo[] };
 
 function secret() {
   const value = process.env.AUTH_SECRET;
@@ -72,27 +73,31 @@ export const currentUser = cache(async (): Promise<Utente | null> => {
   const session = leggiToken(jar.get(SESSION_COOKIE)?.value);
   if (!session) return null;
   await ensureReady();
-  const found = await query<Utente & Chiavi>(
-    `SELECT id, username, nome, ruolo, password_hash, sessioni FROM utenti WHERE id = $1 AND attivo`,
+  const found = await query<Omit<Utente, "moduli"> & Chiavi & { moduli: string[] | null }>(
+    `SELECT id, username, nome, ruolo, moduli, password_hash, sessioni FROM utenti WHERE id = $1 AND attivo`,
     [session.id]
   );
   const row = found.rows[0];
   if (!row || versione(row) !== session.v) return null;
-  return { id: row.id, username: row.username, nome: row.nome, ruolo: row.ruolo };
+  return { id: row.id, username: row.username, nome: row.nome, ruolo: row.ruolo, moduli: moduliDi(row.ruolo, row.moduli) };
 });
 
-// For pages: sends to the login, or to the home of the user's role.
-export async function requirePage(ruolo?: Ruolo) {
+export function puo(user: Utente, serve: "admin" | Modulo) {
+  return serve === "admin" ? user.ruolo === "admin" : user.moduli.includes(serve);
+}
+
+// For pages: sends to the login, or to the first screen the user can open.
+export async function requirePage(serve?: "admin" | Modulo) {
   const user = await currentUser();
   if (!user) redirect("/login");
-  if (ruolo && user.ruolo !== ruolo) redirect("/");
+  if (serve && !puo(user, serve)) redirect("/");
   return user;
 }
 
 // For actions and API routes: throws instead of redirecting.
-export async function requireUser(ruolo?: Ruolo) {
+export async function requireUser(serve?: "admin" | Modulo) {
   const user = await currentUser();
   if (!user) throw new Error("Non autorizzato");
-  if (ruolo && user.ruolo !== ruolo) throw new Error("Non autorizzato");
+  if (serve && !puo(user, serve)) throw new Error("Non autorizzato");
   return user;
 }

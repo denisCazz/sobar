@@ -53,7 +53,7 @@ export type CaricoState = { ok: boolean; messaggio: string; at: number } | null;
 // --- magazzino: gli operatori registrano gli arrivi, il resto è solo admin ---
 
 export async function registraArrivoAction(_state: CaricoState, formData: FormData): Promise<CaricoState> {
-  const user = await requireUser();
+  const user = await requireUser("magazzino");
   await ensureReady();
   const riga = leggiRiga(formData, await getCatalogo());
   if ("errore" in riga) return { ok: false, messaggio: riga.errore, at: Date.now() };
@@ -97,7 +97,7 @@ export async function rettificaAction(_state: CaricoState, formData: FormData): 
 }
 
 export async function eliminaMovimentoAction(formData: FormData) {
-  const user = await requireUser();
+  const user = await requireUser("magazzino");
   const id = Number(formData.get("id"));
   if (!id) return;
   if (user.ruolo === "admin") {
@@ -131,7 +131,7 @@ export async function scortaMinimaAction(formData: FormData) {
 }
 
 export async function annullaCaricoAction(formData: FormData) {
-  const user = await requireUser();
+  const user = await requireUser("carico");
   const id = Number(formData.get("id"));
   if (!id) return;
   if (user.ruolo === "admin") {
