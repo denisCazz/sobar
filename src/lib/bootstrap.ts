@@ -47,6 +47,10 @@ async function setup() {
       password_env TEXT
     );
     ALTER TABLE utenti ADD COLUMN IF NOT EXISTS attivo BOOLEAN NOT NULL DEFAULT true;
+    -- The person of the shared sign-in (repo accessi-franchina) this account belongs to, if any.
+    ALTER TABLE utenti ADD COLUMN IF NOT EXISTS accessi_id INTEGER UNIQUE;
+    -- Raised to close the sessions already open without touching the local password.
+    ALTER TABLE utenti ADD COLUMN IF NOT EXISTS sessioni INTEGER NOT NULL DEFAULT 0;
     CREATE TABLE IF NOT EXISTS carichi (
       id SERIAL PRIMARY KEY,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

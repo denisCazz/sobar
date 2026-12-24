@@ -15,6 +15,8 @@ export type Persona = {
   attivo: boolean;
   /** "admin" and "operatore": they come from the server settings and cannot be deleted. */
   fisso: boolean;
+  /** Managed from the shared sign-in (accessi-franchina): here it can only be detached. */
+  collegata: boolean;
 };
 
 export type PersonaState = { ok: boolean; messaggio: string } | null;
@@ -25,7 +27,7 @@ const FISSI: string[] = ACCOUNTS.map((account) => account.username);
 export async function listPersone(): Promise<Persona[]> {
   await requireUser("admin");
   const result = await query<Persona>(
-    `SELECT id, username, nome, ruolo, attivo, username = ANY($1::text[]) AS fisso
+    `SELECT id, username, nome, ruolo, attivo, username = ANY($1::text[]) AS fisso, accessi_id IS NOT NULL AS collegata
      FROM utenti ORDER BY username = 'admin' DESC, ruolo, nome`,
     [FISSI]
   );
@@ -51,10 +53,10 @@ export async function salvaPersonaAction(_state: PersonaState, formData: FormDat
     const updated = await query(
       `UPDATE utenti SET nome = $2, attivo = $3, password_hash = COALESCE($4, password_hash),
          ruolo = CASE WHEN username = ANY($6::text[]) THEN ruolo ELSE $5 END
-       WHERE id = $1 AND username <> 'admin'`,
+       WHERE id = $1 AND username <> 'admin' AND accessi_id IS NULL`,
       [id, nome, attivo, password ? hashPassword(password) : null, ruolo, FISSI]
     );
-    if (!updated.rowCount) return { ok: false, messaggio: "L'amministratore principale non si modifica da qui." };
+    if (!updated.rowCount) return { ok: false, messaggio: "Questa persona non si modifica da qui." };
   } else {
     if (!/^[a-z0-9._@-]{3,80}$/.test(username)) {
       return { ok: false, messaggio: "Il nome utente deve avere almeno 3 caratteri: lettere, numeri, punto o trattino." };
@@ -75,6 +77,16 @@ export async function eliminaPersonaAction(formData: FormData) {
   const id = Number(formData.get("id"));
   if (!id || id === admin.id) return;
   // The loads keep the person's name (carichi.utente_nome).
-  await query(`DELETE FROM utenti WHERE id = $1 AND username <> ALL($2::text[])`, [id, FISSI]);
+  await query(`DELETE FROM utenti WHERE id = $1 AND username <> ALL($2::text[]) AND accessi_id IS NULL`, [id, FISSI]);
+  revalidatePath("/persone");
+}
+
+// Way back to the local sign-in, also when the shared one is down: the account keeps what it had
+// and its own password, and its open sessions are closed.
+export async function scollegaPersonaAction(formData: FormData) {
+  await requireUser("admin");
+  const id = Number(formData.get("id"));
+  if (!id) return;
+  await query(`UPDATE utenti SET accessi_id = NULL, sessioni = sessioni + 1 WHERE id = $1`, [id]);
   revalidatePath("/persone");
 }
