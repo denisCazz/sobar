@@ -20,7 +20,8 @@ const fails = (globalForLogin.sobarFails ??= new Map());
 export async function loginAction(_state: { error: string } | null, formData: FormData) {
   await ensureReady();
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  // L'ultimo indirizzo lo scrive il proxy; quelli prima può inventarli chi chiama
+  const ip = h.get("x-forwarded-for")?.split(",").pop()?.trim() || "local";
   const f = fails.get(ip) || { n: 0, t: 0 };
   if (f.n >= 8 && Date.now() - f.t < 10 * 60_000) {
     return { error: "Troppi tentativi. Riprova tra 10 minuti." };
