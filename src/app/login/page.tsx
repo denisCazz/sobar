@@ -3,8 +3,17 @@
 import { useActionState } from "react";
 import { loginAction } from "@/lib/actions";
 
+type Stato = { error?: string; codice?: boolean; dati: FormData } | null;
+
+// The phone code comes after the password: the first form stays here in memory and goes back with it.
+async function entra(prima: Stato, modulo: FormData): Promise<Stato> {
+  if (prima?.codice) modulo.forEach((valore, nome) => prima.dati.set(nome, valore));
+  const dati = prima?.codice ? prima.dati : modulo;
+  return { ...(await loginAction(dati)), dati };
+}
+
 export default function LoginPage() {
-  const [state, action, pending] = useActionState(loginAction, null);
+  const [state, action, pending] = useActionState(entra, null);
 
   return (
     <main className="grid min-h-screen grid-rows-[minmax(230px,38vh)_1fr] bg-white lg:grid-cols-[1.25fr_1fr] lg:grid-rows-1">
@@ -24,14 +33,31 @@ export default function LoginPage() {
               {state.error}
             </p>
           )}
-          <label className="mt-6 block">
-            <span className="etichetta">Nome utente</span>
-            <input name="username" autoComplete="username" autoCapitalize="none" required className="campo py-3" />
-          </label>
-          <label className="mt-4 block">
-            <span className="etichetta">Password</span>
-            <input name="password" type="password" autoComplete="current-password" required className="campo py-3" />
-          </label>
+          {state?.codice ? (
+            <label className="mt-6 block">
+              <span className="etichetta">Codice a 6 cifre dal telefono</span>
+              <input
+                name="codice"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={7}
+                autoFocus
+                required
+                className="campo py-3"
+              />
+            </label>
+          ) : (
+            <>
+              <label className="mt-6 block">
+                <span className="etichetta">Nome utente</span>
+                <input name="username" autoComplete="username" autoCapitalize="none" required className="campo py-3" />
+              </label>
+              <label className="mt-4 block">
+                <span className="etichetta">Password</span>
+                <input name="password" type="password" autoComplete="current-password" required className="campo py-3" />
+              </label>
+            </>
+          )}
           <button disabled={pending} className="azione mt-6 w-full py-3.5 text-lg">
             {pending ? "Accesso…" : "Entra"}
           </button>
