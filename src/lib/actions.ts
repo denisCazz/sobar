@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { SESSION_COOKIE, apriSessione, requireUser } from "./auth";
 import { ensureReady } from "./bootstrap";
 import { getCatalogo } from "./catalogo";
+import { erroreCodice, segretoCodice } from "./codice";
 import { query } from "./db";
 import { formatQuantita } from "./format";
 import { data, leggiRiga, numero, testo } from "./input";
@@ -17,7 +18,8 @@ import { checkPassword } from "./password";
 const globalForLogin = globalThis as unknown as { sobarFails?: Map<string, { n: number; t: number }> };
 const fails = (globalForLogin.sobarFails ??= new Map());
 
-export async function loginAction(_state: { error: string } | null, formData: FormData) {
+// codice: the password is right, now the page asks for the phone code and sends everything again.
+export async function loginAction(formData: FormData): Promise<{ error?: string; codice?: boolean }> {
   await ensureReady();
   const h = await headers();
   // L'ultimo indirizzo lo scrive il proxy; quelli prima può inventarli chi chiama
@@ -39,6 +41,12 @@ export async function loginAction(_state: { error: string } | null, formData: Fo
     return { error: "Utente o password non validi." };
   }
   fails.delete(ip);
+  if (username === "admin" && segretoCodice()) {
+    const codice = String(formData.get("codice") || "");
+    if (!codice) return { codice: true };
+    const error = erroreCodice(codice);
+    if (error) return { codice: true, error };
+  }
   await apriSessione(user);
   redirect("/");
 }
